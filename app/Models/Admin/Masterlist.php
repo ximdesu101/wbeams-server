@@ -11,9 +11,15 @@ class Masterlist extends Model
     protected $fillable = [
         'id_number',
         'first_name',
+        'middle_name',
         'last_name',
         'role',
         'student_program',
         'student_year',
+        'address',
+    ];
+
+    protected $casts = [
+        'address' => 'array',
     ];
 }

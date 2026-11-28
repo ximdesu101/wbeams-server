@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Mail\AlertNotificationMail;
 use App\Models\NotificationLog;
 use App\Models\Operator\Alert;
+use App\Models\Operator\AlertRecipientRead;
 use App\Models\Recipient\Recipient;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -57,6 +58,25 @@ class SendAlertEmailNotifications implements ShouldBeUnique, ShouldQueue
             NotificationLog::STATUS_SENT,
             NotificationLog::STATUS_DELIVERED,
         ], true)) {
+            return;
+        }
+
+        if (AlertRecipientRead::where('alert_id', $delivery->alert_id)
+            ->where('recipient_id', $delivery->recipient_id)
+            ->exists()) {
+            NotificationLog::query()
+                ->whereKey($delivery->id)
+                ->whereNotIn('status', [
+                    NotificationLog::STATUS_SENT,
+                    NotificationLog::STATUS_DELIVERED,
+                ])
+                ->update([
+                    'status' => NotificationLog::STATUS_DELIVERED,
+                    'delivered_at' => now(),
+                    'failed_at' => null,
+                    'updated_at' => now(),
+                ]);
+
             return;
         }
 

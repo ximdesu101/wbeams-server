@@ -8,15 +8,19 @@ use Illuminate\Database\Eloquent\Model;
 class UserLogService
 {
     /**
-     * Record an activity for any actor (Operator or Recipient).
+     * Record an activity for any actor (Admin, Operator or Recipient).
      *
-     * @param  Model  $actor  The operator or recipient performing the action.
+     * @param  Model  $actor  The admin, operator or recipient performing the action.
      * @param  string  $activity  Human-readable activity label.
      */
     public static function log(Model $actor, string $activity): void
     {
         $morphClass = $actor->getMorphClass();
-        $role = str_contains($morphClass, 'Recipient') ? 'Recipient' : 'Operator';
+        $role = match (true) {
+            str_contains($morphClass, 'Recipient') => 'Recipient',
+            str_contains($morphClass, 'Admin') => 'Admin',
+            default => 'Operator',
+        };
 
         UserLog::create([
             'loggable_type' => $morphClass,

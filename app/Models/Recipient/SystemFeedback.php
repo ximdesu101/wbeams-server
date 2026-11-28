@@ -16,10 +16,12 @@ class SystemFeedback extends Model
         'recipient_id',
         'rating',
         'comment',
+        'is_featured',
     ];
 
     protected $casts = [
         'rating' => 'integer',
+        'is_featured' => 'boolean',
     ];
 
     /** @return BelongsTo<Recipient, $this> */

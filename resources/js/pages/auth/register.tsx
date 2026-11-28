@@ -1,6 +1,8 @@
 import { Form, Head } from '@inertiajs/react';
+import { useState } from 'react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
+import { PasswordStrength, isPasswordValid } from '@/components/password-strength';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,6 +16,8 @@ type Props = {
 };
 
 export default function Register({ passwordRules }: Props) {
+    const [password, setPassword] = useState('');
+
     return (
         <>
             <Head title="Register" />
@@ -21,6 +25,7 @@ export default function Register({ passwordRules }: Props) {
                 {...store.form()}
                 resetOnSuccess={['password', 'password_confirmation']}
                 disableWhileProcessing
+                onBefore={() => isPasswordValid(password)}
                 className="flex flex-col gap-6"
             >
                 {({ processing, errors }) => (
@@ -68,7 +73,9 @@ export default function Register({ passwordRules }: Props) {
                                     name="password"
                                     placeholder="Password"
                                     passwordrules={passwordRules}
+                                    onChange={(event) => setPassword(event.target.value)}
                                 />
+                                <PasswordStrength password={password} />
                                 <InputError message={errors.password} />
                             </div>
 

@@ -18,6 +18,7 @@ class RecipientFactory extends Factory
         return [
             'id_number' => fake()->unique()->numerify('########'),
             'first_name' => fake()->firstName(),
+            'middle_name' => fake()->firstName(),
             'last_name' => fake()->lastName(),
             'role' => fake()->randomElement(['student', 'faculty', 'staff']),
             'student_program' => null,
@@ -25,6 +26,13 @@ class RecipientFactory extends Factory
             'contact_number' => fake()->unique()->numerify('09#########'),
             'email' => fake()->unique()->safeEmail(),
             'password' => Hash::make('password'),
+            'address' => [
+                'region' => ['code' => '020000000', 'name' => 'Cagayan Valley'],
+                'province' => ['code' => '021500000', 'name' => 'Cagayan'],
+                'city_municipality' => ['code' => '022101000', 'name' => 'Tuguegarao City'],
+                'barangay' => ['code' => '022101001', 'name' => 'Balzain East'],
+                'street' => 'Purok 3, Maharlika Highway',
+            ],
         ];
     }
 

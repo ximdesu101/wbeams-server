@@ -1,12 +1,11 @@
 <?php
 
+use App\Enums\OperatorStatus;
 use App\Models\Admin\Admin;
 use App\Models\Operator\Alert;
 use App\Models\Operator\AlertRecipientRead;
 use App\Models\Operator\Operator;
-use App\Enums\OperatorStatus;
 use App\Models\Recipient\Recipient;
-use Illuminate\Support\Str;
 
 beforeEach(function () {
     Admin::create([
@@ -115,4 +114,16 @@ test('admin can fetch operator activity data for the current year', function () 
     $response->assertOk();
     $response->assertJsonCount(12, 'data');
     $response->assertJsonPath('data.0.month', now()->startOfYear()->format('F'));
+});
+
+test('admin cannot create an operator with a contact number longer than 11 digits', function () {
+    $admin = Admin::first();
+
+    $this->actingAs($admin, 'admin')->postJson('/api/admin/operators', [
+        'first_name' => 'Juan',
+        'last_name' => 'Dela Cruz',
+        'contact_number' => '091712345678',
+        'email' => 'long-contact-operator@example.com',
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors('contact_number');
 });

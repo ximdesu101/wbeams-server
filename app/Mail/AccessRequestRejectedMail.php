@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Recipient\AccessRequest;
+use App\Services\SystemSettingsService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
@@ -17,7 +18,8 @@ class AccessRequestRejectedMail extends Mailable
 
     public function build(): self
     {
-        return $this->subject('Your Access Request Has Been Rejected')
+        return $this->from(SystemSettingsService::mailFromAddress())
+            ->subject('Your Access Request Has Been Rejected')
             ->view('emails.access-request-rejected', [
                 'accessRequest' => $this->accessRequest,
             ]);

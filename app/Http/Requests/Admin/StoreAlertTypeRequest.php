@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,8 +15,12 @@ class StoreAlertTypeRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $isUpdate = $this->route('alertType') !== null;
+
         $this->merge([
             'severity' => strtolower(trim($this->severity ?? '')),
+            'icon' => $this->filled('icon') ? $this->input('icon') : ($isUpdate ? $this->route('alertType')->icon : 'Siren'),
+            'color' => $this->filled('color') ? $this->input('color') : ($isUpdate ? $this->route('alertType')->color : '#64748b'),
         ]);
     }
 
@@ -24,7 +29,7 @@ class StoreAlertTypeRequest extends FormRequest
      */
     public function rules(): array
     {
-        $alertTypeId = ($this->route('alertType') instanceof \Illuminate\Database\Eloquent\Model ? $this->route('alertType')->getKey() : null);
+        $alertTypeId = ($this->route('alertType') instanceof Model ? $this->route('alertType')->getKey() : null);
 
         return [
             'emergency_category_id' => 'required|exists:emergency_categories,id',

@@ -8,7 +8,6 @@ use App\Models\Recipient\OperatorFeedback;
 use App\Models\Recipient\SystemFeedback;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 
 class FeedbackController extends Controller
 {
@@ -230,6 +229,38 @@ class FeedbackController extends Controller
         return response()->json(['data' => $data]);
     }
 
+    /**
+     * Select or unselect a rated feedback item for the public testimonials.
+     */
+    public function toggleFeatured(string $type, int $id): JsonResponse
+    {
+        if (! in_array($type, ['operator', 'system'], true)) {
+            return response()->json(['message' => 'Only rated feedback can be featured.'], 422);
+        }
+
+        $feedback = match ($type) {
+            'operator' => OperatorFeedback::findOrFail($id),
+            'system' => SystemFeedback::findOrFail($id),
+        };
+
+        if ($feedback->rating < 1 || $feedback->rating > 5 || trim((string) $feedback->comment) === '') {
+            return response()->json(['message' => 'Feedback needs a 1-5 rating and a comment to be featured.'], 422);
+        }
+
+        $feedback->update(['is_featured' => ! $feedback->is_featured]);
+
+        $data = $type === 'operator'
+            ? $this->formatOperator($feedback)
+            : $this->formatSystem($feedback);
+
+        return response()->json([
+            'message' => $feedback->is_featured
+                ? 'Feedback added to testimonials.'
+                : 'Feedback removed from testimonials.',
+            'data' => $data,
+        ]);
+    }
+
     /** @return array<string, mixed> */
     private function formatAlert(AlertFeedback $f): array
     {
@@ -275,6 +306,7 @@ class FeedbackController extends Controller
             'type' => 'operator',
             'rating' => $f->rating,
             'displayRating' => $f->rating.'/5',
+            'isFeatured' => (bool) $f->is_featured,
             'comment' => $f->comment,
             'submittedAt' => $f->created_at?->toIso8601String(),
             'updatedAt' => $f->updated_at?->toIso8601String(),
@@ -302,6 +334,7 @@ class FeedbackController extends Controller
             'type' => 'system',
             'rating' => $f->rating,
             'displayRating' => $f->rating.'/5',
+            'isFeatured' => (bool) $f->is_featured,
             'comment' => $f->comment,
             'submittedAt' => $f->created_at?->toIso8601String(),
             'updatedAt' => $f->updated_at?->toIso8601String(),

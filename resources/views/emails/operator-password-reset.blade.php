@@ -1,36 +1,34 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Reset Your Password</title>
-</head>
-<body style="font-family: Arial, sans-serif; line-height: 1.6; margin: 0; padding: 0; background: #f4f4f4;">
-    <div style="max-width: 600px; margin: 0 auto; padding: 20px; background: #ffffff;">
-        <h2 style="margin-top: 0;">Hello {{ $operator->first_name }},</h2>
+@extends('emails.layout')
 
-        <p>We received a request to reset the password for your operator account. Click the button below to choose a new password:</p>
+@section('title', 'Reset Your Password')
 
-        <p>
-            <a href="{{ $resetUrl }}"
-                style="display: inline-block; padding: 12px 24px; background: #2563eb; color: #ffffff; text-decoration: none; border-radius: 4px;">
-                Reset Password
-            </a>
-        </p>
+@section('heading', 'Reset your password')
 
-        <p>If the button doesn't work, copy and paste this URL into your browser:</p>
-        <p style="word-break: break-all; background: #f5f5f5; padding: 10px; border-radius: 4px;">
-            {{ $resetUrl }}
-        </p>
+@section('content')
+    <p style="margin: 0 0 16px;">Hello {{ $operator->first_name }},</p>
 
-        <p>If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.</p>
+    <p style="margin: 0 0 20px;">
+        We received a request to reset the password for your operator account. Use the button below to choose a new password.
+    </p>
 
-        <p>Regards,<br>WBEAMS System</p>
-
-        <div style="margin-top: 30px; font-size: 12px; color: #666;">
-            <p>This is an automated message, please do not reply to this email.</p>
-            <p>This link expires: {{ $expiresAtLabel }}</p>
-        </div>
+    <div style="margin: 0 0 20px; text-align: center;">
+        <a href="{{ $resetUrl }}" style="display: inline-block; padding: 13px 28px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 8px; font-size: 15px; font-weight: 700;">
+            Reset Password
+        </a>
     </div>
-</body>
-</html>
+
+    <p style="margin: 0 0 6px; color: #6b7280; font-size: 12px;">
+        If the button does not work, copy and paste this link into your browser:
+    </p>
+    <p style="margin: 0 0 20px; padding: 10px 12px; background-color: #f9fafb; border: 1px dashed #d1d5db; border-radius: 8px; color: #374151; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all;">
+        {{ $resetUrl }}
+    </p>
+
+    <p style="margin: 0;">
+        If you did not request a password reset, you can safely ignore this email. Your password will remain unchanged.
+    </p>
+@endsection
+
+@section('footer')
+    <p style="margin: 0 0 6px;">This link expires {{ $expiresAtLabel }}.</p>
+@endsection

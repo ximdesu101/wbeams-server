@@ -28,20 +28,26 @@ class PhilSmsService
         if (blank($apiToken) || blank($senderId)) {
             throw new RuntimeException('PhilSMS is not configured. Set PHILSMS_API_TOKEN and PHILSMS_SENDER_ID.');
         }
-        $recipient = preg_replace('/\D+/', '', $recipient);
+        $recipient = preg_replace('/\D+/', '', (string) $recipient);
 
-        if (str_starts_with($recipient, '0')) {
-            $recipient = '63' . substr($recipient, 1);
+        if (str_starts_with((string) $recipient, '0')) {
+            $recipient = '63'.substr((string) $recipient, 1);
         }
 
-        $recipient = '+' . $recipient;
+        if (str_starts_with((string) $recipient, '9') && strlen((string) $recipient) === 10) {
+            $recipient = '63'.$recipient;
+        }
+
+        if (! str_starts_with((string) $recipient, '63')) {
+            throw new RuntimeException("Invalid PhilSMS recipient format: {$recipient}");
+        }
 
         try {
             $response = Http::withToken($apiToken)
                 ->acceptJson()
                 ->asJson()
                 ->post($endpoint, [
-                    'recipient' => $recipient,
+                    'recipient' => '+'.$recipient,
                     'sender_id' => $senderId,
                     'type' => 'plain',
                     'message' => $message,

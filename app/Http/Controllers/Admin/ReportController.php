@@ -12,9 +12,9 @@ class ReportController extends Controller
     public function index(Request $request): JsonResponse
     {
         $query = Report::with([
-                'recipient:id,first_name,last_name,role,email',
-                'handledByOperator:id,first_name,last_name,operator_id',
-            ])
+            'recipient:id,first_name,last_name,role,email',
+            'handledByOperator:id,first_name,last_name,operator_id',
+        ])
             ->orderByDesc('created_at');
 
         // Search
@@ -44,24 +44,24 @@ class ReportController extends Controller
         $perPage = min(max((int) $request->input('per_page', 15), 1), 50);
         $reports = $query->paginate($perPage);
 
-        $mapped = $reports->getCollection()->map(function (\App\Models\Recipient\Report $report) {
+        $mapped = $reports->getCollection()->map(function (Report $report) {
             $operator = $report->handledByOperator;
 
             return [
-                'id'               => $report->id,
-                'EmergencyType'    => $report->title ?? '',
-                'Description'      => $report->details ?? $report->title ?? '',
-                'location'         => $report->location ?? '',
-                'latitude'         => $report->latitude,
-                'longitude'        => $report->longitude,
-                'profile'          => $report->profile,
-                'ReportedBy'       => trim(($report->recipient->first_name ?? '') . ' ' . ($report->recipient->last_name ?? '')),
-                'DateReported'     => $report->created_at->toDateString(),
-                'status'           => $report->status ?? '',
+                'id' => $report->id,
+                'EmergencyType' => $report->title ?? '',
+                'Description' => $report->details ?? $report->title ?? '',
+                'location' => $report->location ?? '',
+                'latitude' => $report->latitude,
+                'longitude' => $report->longitude,
+                'profile' => $report->profile,
+                'ReportedBy' => trim(($report->recipient->first_name ?? '').' '.($report->recipient->last_name ?? '')),
+                'DateReported' => $report->created_at->toDateString(),
+                'status' => $report->status ?? '',
                 'AssignedOperator' => $operator
-                    ? trim(($operator->first_name ?? '') . ' ' . ($operator->last_name ?? ''))
+                    ? trim(($operator->first_name ?? '').' '.($operator->last_name ?? ''))
                     : '',
-                'ReviewAt'         => $report->status_updated_at?->format('Y-m-d H:i') ?? '',
+                'ReviewAt' => $report->status_updated_at?->format('Y-m-d H:i') ?? '',
             ];
         });
 
@@ -69,9 +69,9 @@ class ReportController extends Controller
             'data' => $mapped,
             'meta' => [
                 'current_page' => $reports->currentPage(),
-                'last_page'    => $reports->lastPage(),
-                'per_page'     => $reports->perPage(),
-                'total'        => $reports->total(),
+                'last_page' => $reports->lastPage(),
+                'per_page' => $reports->perPage(),
+                'total' => $reports->total(),
             ],
         ]);
     }
@@ -89,12 +89,51 @@ class ReportController extends Controller
 
         return response()->json([
             'data' => [
-                'total'    => $total,
-                'pending'  => (int) ($byStatus['pending'] ?? 0),
+                'total' => $total,
+                'pending' => (int) ($byStatus['pending'] ?? 0),
                 'resolved' => (int) ($byStatus['resolved'] ?? 0),
                 'rejected' => (int) ($byStatus['rejected'] ?? 0),
                 'acknowledged' => (int) ($byStatus['acknowledged'] ?? 0),
             ],
         ]);
+    }
+
+    /**
+     * Report feed for the admin analytics tabs.
+     *
+     * Returns only the fields the dashboards render. Free-text details,
+     * recipient email addresses and internal foreign keys are intentionally
+     * omitted so analytics data carries no unnecessary personal information.
+     * Timestamps are ISO-8601 (UTC) so the browser can localise them.
+     */
+    public function analytics(): JsonResponse
+    {
+        $reports = Report::with([
+            'recipient:id,first_name,last_name,role',
+            'handledByOperator:id,first_name,last_name',
+        ])
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(function (Report $report) {
+                $recipient = $report->recipient;
+                $operator = $report->handledByOperator;
+
+                return [
+                    'id' => $report->id,
+                    'title' => $report->title ?? '',
+                    'location' => $report->location ?? '',
+                    'urgency' => $report->urgency ?? '',
+                    'status' => $report->status ?? '',
+                    'created_at' => $report->created_at?->toISOString(),
+                    'status_updated_at' => $report->status_updated_at?->toISOString(),
+                    'recipient_name' => trim(($recipient->first_name ?? '').' '.($recipient->last_name ?? '')),
+                    'recipient_role' => $recipient->role ?? '',
+                    'operator_name' => $operator
+                        ? trim(($operator->first_name ?? '').' '.($operator->last_name ?? ''))
+                        : '',
+                ];
+            });
+
+        return response()->json(['data' => $reports]);
     }
 }

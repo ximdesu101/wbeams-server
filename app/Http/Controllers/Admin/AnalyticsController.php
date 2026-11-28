@@ -9,9 +9,16 @@ use App\Mail\AlertNotificationMail;
 use App\Models\NotificationLog;
 use App\Models\Operator\Alert;
 use App\Models\Operator\AlertRecipientRead;
+use App\Models\Operator\Operator;
+use App\Models\Recipient\AlertFeedback;
+use App\Models\Recipient\OperatorFeedback;
+use App\Models\Recipient\Recipient;
 use App\Models\Recipient\Report;
+use App\Models\Recipient\SystemFeedback;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AnalyticsController extends Controller
@@ -76,7 +83,6 @@ class AnalyticsController extends Controller
         $data = [
             ['channel' => 'In-App', 'acknowledged' => (int) ($counts['in-app'] ?? 0), 'fill' => 'var(--chart-1)'],
             ['channel' => 'Email', 'acknowledged' => (int) ($counts['email'] ?? 0), 'fill' => 'var(--chart-2)'],
-            // SMS acknowledgements are handled via a separate signed URL; track future values here
             ['channel' => 'SMS', 'acknowledged' => (int) ($counts['sms'] ?? 0), 'fill' => 'var(--chart-3)'],
         ];
 
@@ -373,8 +379,374 @@ class AnalyticsController extends Controller
     }
 
     // ----------------------------------------------------------------
+    // Role performance (admin Reports & Analytics tabs)
+    // ----------------------------------------------------------------
+
+    /**
+     * Operator leaderboard: who sends the most alerts, who handles the most
+     * reports, and how quickly each operator's alerts are acknowledged.
+     */
+    public function operatorPerformance(Request $request): JsonResponse
+    {
+        [$from, $to, $days] = $this->analyticsDateRange($request);
+
+        $operators = Operator::query()
+            ->select('id', 'operator_id', 'first_name', 'last_name', 'status')
+            ->get();
+
+        $alertsSent = Alert::query()
+            ->when($from, fn ($q) => $q->whereBetween('sent_at', [$from, $to]))
+            ->selectRaw('operator_id, COUNT(*) as total')
+            ->groupBy('operator_id')
+            ->pluck('total', 'operator_id');
+
+        $reportsHandled = Report::query()
+            ->when($from, fn ($q) => $q->whereBetween('created_at', [$from, $to]))
+            ->whereNotNull('handled_by_operator_id')
+            ->selectRaw('handled_by_operator_id, COUNT(*) as total')
+            ->groupBy('handled_by_operator_id')
+            ->pluck('total', 'handled_by_operator_id');
+
+        $reportsAcknowledged = Report::query()
+            ->when($from, fn ($q) => $q->whereBetween('created_at', [$from, $to]))
+            ->where('status', 'acknowledged')
+            ->whereNotNull('handled_by_operator_id')
+            ->selectRaw('handled_by_operator_id, COUNT(*) as total')
+            ->groupBy('handled_by_operator_id')
+            ->pluck('total', 'handled_by_operator_id');
+
+        $reportsResolved = Report::query()
+            ->when($from, fn ($q) => $q->whereBetween('created_at', [$from, $to]))
+            ->where('status', 'resolved')
+            ->whereNotNull('handled_by_operator_id')
+            ->selectRaw('handled_by_operator_id, COUNT(*) as total')
+            ->groupBy('handled_by_operator_id')
+            ->pluck('total', 'handled_by_operator_id');
+
+        $alertAcknowledgements = AlertRecipientRead::query()
+            ->join('alerts', 'alerts.id', '=', 'alert_recipient_reads.alert_id')
+            ->when($from, fn ($q) => $q->whereBetween('alerts.sent_at', [$from, $to]))
+            ->selectRaw('alerts.operator_id, COUNT(*) as total')
+            ->groupBy('alerts.operator_id')
+            ->pluck('total', 'alerts.operator_id');
+
+        $avgAcknowledgementSeconds = AlertRecipientRead::query()
+            ->join('alerts', 'alerts.id', '=', 'alert_recipient_reads.alert_id')
+            ->when($from, fn ($q) => $q->whereBetween('alerts.sent_at', [$from, $to]))
+            ->selectRaw('alerts.operator_id, AVG(TIMESTAMPDIFF(SECOND, alerts.sent_at, alert_recipient_reads.read_at)) as avg_seconds')
+            ->groupBy('alerts.operator_id')
+            ->pluck('avg_seconds', 'alerts.operator_id');
+
+        $avgResolutionSeconds = Alert::query()
+            ->whereNotNull('resolved_at')
+            ->when($from, fn ($q) => $q->whereBetween('sent_at', [$from, $to]))
+            ->selectRaw('operator_id, AVG(TIMESTAMPDIFF(SECOND, sent_at, resolved_at)) as avg_seconds')
+            ->groupBy('operator_id')
+            ->pluck('avg_seconds', 'operator_id');
+
+        $reportStatusCounts = Report::query()
+            ->when($from, fn ($q) => $q->whereBetween('created_at', [$from, $to]))
+            ->whereNotNull('handled_by_operator_id')
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $resolvedAlerts = Alert::query()
+            ->whereNotNull('resolved_at')
+            ->when($from, fn ($q) => $q->whereBetween('sent_at', [$from, $to]))
+            ->selectRaw('operator_id, COUNT(*) as total')
+            ->groupBy('operator_id')
+            ->pluck('total', 'operator_id');
+
+        $alertsByDay = Alert::query()
+            ->when($from, fn ($q) => $q->whereBetween('sent_at', [$from, $to]))
+            ->selectRaw('DATE(sent_at) as day, COUNT(*) as total')
+            ->groupBy('day')
+            ->pluck('total', 'day');
+
+        $operators = $operators->map(function (Operator $operator) use (
+            $alertsSent,
+            $reportsHandled,
+            $reportsAcknowledged,
+            $reportsResolved,
+            $alertAcknowledgements,
+            $avgAcknowledgementSeconds,
+            $avgResolutionSeconds
+        ) {
+            $sent = (int) ($alertsSent[$operator->id] ?? 0);
+            $acknowledged = (int) ($reportsAcknowledged[$operator->id] ?? 0);
+
+            return [
+                'id' => $operator->id,
+                'operatorId' => $operator->operator_id,
+                'name' => trim($operator->first_name.' '.$operator->last_name),
+                'statusKey' => $operator->status->value,
+                'status' => $operator->status->label(),
+                'alertsSent' => $sent,
+                'reportsHandled' => (int) ($reportsHandled[$operator->id] ?? 0),
+                'reportsAcknowledged' => $acknowledged,
+                'reportsResolved' => (int) ($reportsResolved[$operator->id] ?? 0),
+                'alertAcknowledgements' => (int) ($alertAcknowledgements[$operator->id] ?? 0),
+                'avgAcknowledgementTime' => $this->formatSeconds((float) ($avgAcknowledgementSeconds[$operator->id] ?? 0)),
+                'avgResolutionTime' => $this->formatSeconds((float) ($avgResolutionSeconds[$operator->id] ?? 0)),
+                'alertAcknowledgementRate' => $sent > 0
+                    ? round(((int) ($alertAcknowledgements[$operator->id] ?? 0) / $sent) * 100, 1)
+                    : 0,
+            ];
+        });
+
+        $rows = $operators->sortByDesc('alertsSent')->values()->all();
+        $operatorCount = count($rows);
+        $totalAlertsSent = array_sum(array_column($rows, 'alertsSent'));
+        $totalAlertAcknowledgements = array_sum(array_column($rows, 'alertAcknowledgements'));
+
+        $acknowledgementSeconds = 0;
+        foreach ($avgAcknowledgementSeconds as $operatorId => $average) {
+            $acknowledgementSeconds += (float) $average * (int) ($alertAcknowledgements[$operatorId] ?? 0);
+        }
+
+        $resolutionSeconds = 0;
+        foreach ($avgResolutionSeconds as $operatorId => $average) {
+            $resolutionSeconds += (float) $average * (int) ($resolvedAlerts[$operatorId] ?? 0);
+        }
+
+        $reportStatusCountsForUi = collect(['pending', 'acknowledged', 'resolved', 'rejected'])
+            ->mapWithKeys(fn (string $status) => [$status => (int) ($reportStatusCounts[$status] ?? 0)])
+            ->all();
+
+        $operatorStatusCounts = collect(['active', 'inactive', 'expired', 'deactivated'])
+            ->mapWithKeys(fn (string $status) => [$status => $operators->where('statusKey', $status)->count()])
+            ->all();
+
+        return response()->json(['data' => [
+            'summary' => [
+                'totalOperators' => $operatorCount,
+                'activeOperators' => $operators->where('statusKey', 'active')->count(),
+                'totalAlertsSent' => $totalAlertsSent,
+                'totalReportsHandled' => array_sum(array_column($rows, 'reportsHandled')),
+                'totalAcknowledgedReports' => array_sum(array_column($rows, 'reportsAcknowledged')),
+                'totalResolvedReports' => array_sum(array_column($rows, 'reportsResolved')),
+                'totalAlertAcknowledgements' => $totalAlertAcknowledgements,
+                'alertAcknowledgementRate' => $totalAlertsSent > 0
+                    ? round(($totalAlertAcknowledgements / $totalAlertsSent) * 100, 1)
+                    : 0,
+                'avgAcknowledgementTime' => $this->formatSeconds(
+                    $totalAlertAcknowledgements > 0 ? $acknowledgementSeconds / $totalAlertAcknowledgements : 0
+                ),
+                'avgResolutionTime' => $this->formatSeconds(
+                    array_sum($resolvedAlerts->all()) > 0
+                        ? $resolutionSeconds / array_sum($resolvedAlerts->all())
+                        : 0
+                ),
+                'reportStatusCounts' => $reportStatusCountsForUi,
+                'operatorStatusCounts' => $operatorStatusCounts,
+                'avgAlertsPerOperator' => $operatorCount > 0
+                    ? round($totalAlertsSent / $operatorCount, 1)
+                    : 0,
+                'avgReportsPerOperator' => $operatorCount > 0
+                    ? round(array_sum(array_column($rows, 'reportsHandled')) / $operatorCount, 1)
+                    : 0,
+            ],
+            'trend' => $this->dailyTrend($alertsByDay->all(), $days, $from),
+            'operators' => $rows,
+            'topByAlerts' => $operators->sortByDesc('alertsSent')->take(10)->values()->all(),
+            'topByReports' => $operators->sortByDesc('reportsAcknowledged')->take(10)->values()->all(),
+        ]]);
+    }
+
+    /**
+     * Recipient leaderboard: who receives the most alerts, who acknowledges
+     * the most, and who still has the largest unacknowledged backlog.
+     */
+    public function recipientPerformance(Request $request): JsonResponse
+    {
+        [$from, $to, $days] = $this->analyticsDateRange($request);
+        $roles = ['student', 'faculty', 'staff'];
+
+        $alertsByRole = collect($roles)->mapWithKeys(function (string $role) use ($from, $to) {
+            return [$role => Alert::whereJsonContains('target_roles', $role)
+                ->when($from, fn ($q) => $q->whereBetween('sent_at', [$from, $to]))
+                ->count()];
+        })->all();
+
+        $recipients = Recipient::query()
+            ->select('id', 'first_name', 'middle_name', 'last_name', 'role', 'status')
+            ->get();
+
+        $reads = AlertRecipientRead::query()
+            ->join('alerts', 'alerts.id', '=', 'alert_recipient_reads.alert_id')
+            ->when($from, fn ($q) => $q->whereBetween('alerts.sent_at', [$from, $to]))
+            ->selectRaw('alert_recipient_reads.recipient_id, COUNT(DISTINCT alert_recipient_reads.alert_id) as total, AVG(TIMESTAMPDIFF(SECOND, alerts.sent_at, alert_recipient_reads.read_at)) as avg_seconds')
+            ->groupBy('alert_recipient_reads.recipient_id')
+            ->get()
+            ->keyBy('recipient_id');
+
+        $reportsSubmitted = Report::query()
+            ->when($from, fn ($q) => $q->whereBetween('created_at', [$from, $to]))
+            ->selectRaw('recipient_id, COUNT(*) as total')
+            ->groupBy('recipient_id')
+            ->pluck('total', 'recipient_id');
+
+        $feedbackSubmitted = collect();
+        foreach ([AlertFeedback::class, OperatorFeedback::class, SystemFeedback::class] as $feedbackModel) {
+            $feedbackModel::query()
+                ->when($from, fn ($q) => $q->whereBetween('created_at', [$from, $to]))
+                ->selectRaw('recipient_id, COUNT(*) as total')
+                ->groupBy('recipient_id')
+                ->pluck('total', 'recipient_id')
+                ->each(function ($total, $recipientId) use ($feedbackSubmitted) {
+                    $feedbackSubmitted->put($recipientId, $feedbackSubmitted->get($recipientId, 0) + (int) $total);
+                });
+        }
+
+        $channelCounts = AlertRecipientRead::query()
+            ->join('alerts', 'alerts.id', '=', 'alert_recipient_reads.alert_id')
+            ->when($from, fn ($q) => $q->whereBetween('alerts.sent_at', [$from, $to]))
+            ->selectRaw('alert_recipient_reads.acknowledged_via, COUNT(*) as total')
+            ->groupBy('alert_recipient_reads.acknowledged_via')
+            ->pluck('total', 'acknowledged_via');
+
+        $channelLabels = [
+            'in-app' => 'In-App',
+            'email' => 'Email',
+            'sms' => 'SMS',
+        ];
+
+        $acksByDay = AlertRecipientRead::query()
+            ->join('alerts', 'alerts.id', '=', 'alert_recipient_reads.alert_id')
+            ->when($from, fn ($q) => $q->whereBetween('alerts.sent_at', [$from, $to]))
+            ->selectRaw('DATE(alert_recipient_reads.read_at) as day, COUNT(*) as total')
+            ->groupBy('day')
+            ->pluck('total', 'day');
+
+        $rows = $recipients->map(function (Recipient $recipient) use ($alertsByRole, $reads, $reportsSubmitted, $feedbackSubmitted) {
+            $received = (int) ($alertsByRole[$recipient->role] ?? 0);
+            $acknowledged = (int) ($reads[$recipient->id]->total ?? 0);
+
+            return [
+                'id' => $recipient->id,
+                'name' => trim(($recipient->first_name ?? '').' '.($recipient->middle_name ?? '').' '.($recipient->last_name ?? '')),
+                'role' => ucfirst($recipient->role),
+                'statusKey' => (string) $recipient->status,
+                'status' => ucfirst(str_replace('_', ' ', (string) $recipient->status)),
+                'alertsReceived' => $received,
+                'alertsAcknowledged' => $acknowledged,
+                'pendingAlerts' => max(0, $received - $acknowledged),
+                'acknowledgementRate' => $received > 0 ? round(($acknowledged / $received) * 100, 1) : 0,
+                'avgAcknowledgementTime' => $this->formatSeconds((float) ($reads[$recipient->id]->avg_seconds ?? 0)),
+                'reportsSubmitted' => (int) ($reportsSubmitted[$recipient->id] ?? 0),
+                'feedbackSubmitted' => (int) ($feedbackSubmitted->get($recipient->id, 0)),
+            ];
+        });
+
+        $all = $rows->sortByDesc('alertsReceived')->values()->all();
+        $recipientCount = count($all);
+        $totalReceived = array_sum(array_column($all, 'alertsReceived'));
+        $totalAcknowledged = array_sum(array_column($all, 'alertsAcknowledged'));
+        $totalPending = array_sum(array_column($all, 'pendingAlerts'));
+        $knownRoles = array_sum(collect($roles)->map(fn (string $role) => $recipients->where('role', $role)->count())->all());
+
+        $acknowledgementSeconds = 0;
+        foreach ($reads as $read) {
+            $acknowledgementSeconds += (float) $read->avg_seconds * (int) $read->total;
+        }
+
+        return response()->json(['data' => [
+            'summary' => [
+                'totalRecipients' => $recipientCount,
+                'totalAlertsReceived' => $totalReceived,
+                'totalAlertsAcknowledged' => $totalAcknowledged,
+                'totalPendingAlerts' => $totalPending,
+                'overallAcknowledgementRate' => $totalReceived > 0
+                    ? round(($totalAcknowledged / $totalReceived) * 100, 1)
+                    : 0,
+                'avgAcknowledgementTime' => $this->formatSeconds(
+                    $totalAcknowledged > 0 ? $acknowledgementSeconds / $totalAcknowledged : 0
+                ),
+                'acknowledgementStatusCounts' => [
+                    'acknowledged' => $totalAcknowledged,
+                    'pending' => $totalPending,
+                ],
+                'roleCounts' => collect($roles)
+                    ->mapWithKeys(fn (string $role) => [$role => $recipients->where('role', $role)->count()])
+                    ->put('other', max(0, $recipientCount - $knownRoles))
+                    ->all(),
+                'totalReportsSubmitted' => array_sum(array_column($all, 'reportsSubmitted')),
+                'totalFeedbackSubmitted' => array_sum(array_column($all, 'feedbackSubmitted')),
+            ],
+            'trend' => $this->dailyTrend($acksByDay->all(), $days, $from),
+            'recipients' => $all,
+            'topByAcknowledged' => $rows->sortByDesc('alertsAcknowledged')->take(10)->values()->all(),
+            'topByPending' => $rows->sortByDesc('pendingAlerts')->take(10)->values()->all(),
+            'acknowledgementChannels' => collect($channelLabels)->map(fn (string $label, string $key) => [
+                'key' => $key,
+                'channel' => $label,
+                'count' => (int) ($channelCounts[$key] ?? 0),
+            ])->values()->all(),
+        ]]);
+    }
+
+    // ----------------------------------------------------------------
     // Helpers
     // ----------------------------------------------------------------
+
+    /**
+     * @return array<int, array{key: string, label: string, count: int}>
+     */
+    private function dailyTrend(array $countsByDay, int $days, ?CarbonInterface $start = null): array
+    {
+        $trend = [];
+
+        for ($offset = $days - 1; $offset >= 0; $offset--) {
+            $date = $start
+                ? $start->copy()->startOfDay()->addDays($offset)->toDateString()
+                : now()->subDays($offset)->toDateString();
+            $trend[] = [
+                'key' => $date,
+                'label' => Carbon::parse($date)->format('M j'),
+                'count' => (int) ($countsByDay[$date] ?? 0),
+            ];
+        }
+
+        return $trend;
+    }
+
+    private function analyticsDays(Request $request): int
+    {
+        $days = (int) $request->input('days', 30);
+
+        return in_array($days, [7, 14, 30, 90, 365], true) ? $days : 30;
+    }
+
+    /**
+     * Resolves the inclusive date window used by the performance endpoints.
+     * Explicit from/to dates take precedence over the legacy days parameter.
+     *
+     * @return array{0: CarbonInterface, 1: CarbonInterface, 2: int}
+     */
+    private function analyticsDateRange(Request $request): array
+    {
+        $validated = $request->validate([
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
+        $hasFrom = $request->filled('from');
+        $hasTo = $request->filled('to');
+
+        $from = $hasFrom
+            ? Carbon::parse($validated['from'])->startOfDay()
+            : now()->subDays($this->analyticsDays($request));
+        $to = $hasTo
+            ? Carbon::parse($validated['to'])->endOfDay()
+            : now();
+
+        $days = $hasFrom
+            ? min(365, max(1, $from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay()) + 1))
+            : $this->analyticsDays($request);
+
+        return [$from, $to, $days];
+    }
 
     private function formatSeconds(float $seconds): string
     {
@@ -382,8 +754,10 @@ class AnalyticsController extends Controller
             return '—';
         }
 
-        $minutes = (int) floor($seconds / 60);
-        $secs = (int) round($seconds % 60);
+        // Round once before splitting so a value like 59.6 never renders as "60s".
+        $totalSeconds = (int) round($seconds);
+        $minutes = intdiv($totalSeconds, 60);
+        $secs = $totalSeconds % 60;
 
         if ($minutes === 0) {
             return "{$secs}s";

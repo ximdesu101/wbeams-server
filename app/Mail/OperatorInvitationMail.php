@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\Operator\Operator;
+use App\Services\SystemSettingsService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
@@ -18,7 +19,8 @@ class OperatorInvitationMail extends Mailable
 
     public function build(): self
     {
-        return $this->subject('Invitation to Activate Your Operator Account')
+        return $this->from(SystemSettingsService::mailFromAddress())
+            ->subject('Invitation to Activate Your Operator Account')
             ->view('emails.operator-invitation', [
                 'operator' => $this->operator,
                 'activationUrl' => $this->activationUrl,

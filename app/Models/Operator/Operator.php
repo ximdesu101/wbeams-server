@@ -3,6 +3,7 @@
 namespace App\Models\Operator;
 
 use App\Enums\OperatorStatus;
+use App\Support\ProfilePhoto;
 use Database\Factories\OperatorFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -39,8 +40,10 @@ class Operator extends Authenticatable
         'operator_id',
         'first_name',
         'last_name',
+        'photo',
         'contact_number',
         'email',
+        'email_verified_at',
         'password',
         'status',
         'activated_at',
@@ -61,6 +64,7 @@ class Operator extends Authenticatable
     protected $casts = [
         'status' => OperatorStatus::class,
         'password' => 'hashed',
+        'email_verified_at' => 'datetime',
         'activated_at' => 'datetime',
         'expired_at' => 'datetime',
         'activation_token_expires_at' => 'datetime',
@@ -70,6 +74,16 @@ class Operator extends Authenticatable
     public function getRouteKeyName(): string
     {
         return 'operator_id';
+    }
+
+    /**
+     * @return Attribute<string|null, never>
+     */
+    protected function photoUrl(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => ProfilePhoto::url($this->photo),
+        );
     }
 
     /**

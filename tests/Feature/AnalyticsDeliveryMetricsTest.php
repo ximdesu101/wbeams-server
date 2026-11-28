@@ -96,9 +96,11 @@ test('email metrics distinguish delivery outcomes from live queue states', funct
         ->and($metrics['failed_jobs'])->toBe(1)
         ->and($metrics['failure_rate'])->toBe(33.3);
 
+    $currentMonthIndex = (int) now()->format('n') - 1;
+
     expect($chart)->toHaveCount(12)
-        ->and($chart[9])->toMatchArray([
-            'month' => 'October',
+        ->and($chart[$currentMonthIndex])->toMatchArray([
+            'month' => now()->format('F'),
             'sent' => 2,
             'delivered' => 1,
             'failed' => 1,

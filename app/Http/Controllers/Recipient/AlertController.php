@@ -9,6 +9,7 @@ use App\Models\Operator\AlertRecipientRead;
 use App\Models\Recipient\Recipient;
 use App\Services\UserLogService;
 use App\Support\SseNotifier;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -29,7 +30,7 @@ class AlertController extends Controller
             ->get(['alert_id', 'acknowledged_via'])
             ->keyBy('alert_id');
 
-        $alerts = Alert::whereJsonContains('target_roles', $recipient->role)
+        $alerts = $this->visibleAlerts($recipient)
             ->with([
                 'alertType:id,name,icon,color',
                 'operator:id,first_name,last_name',
@@ -58,7 +59,7 @@ class AlertController extends Controller
         /** @var Recipient $recipient */
         $recipient = $request->user();
 
-        $alerts = Alert::whereJsonContains('target_roles', $recipient->role)
+        $alerts = $this->visibleAlerts($recipient)
             ->where('status', '!=', 'resolved')
             ->whereDoesntHave('reads', function ($query) use ($recipient) {
                 $query->where('recipient_id', $recipient->id);
@@ -81,7 +82,7 @@ class AlertController extends Controller
         /** @var Recipient $recipient */
         $recipient = $request->user();
 
-        $count = Alert::whereJsonContains('target_roles', $recipient->role)
+        $count = $this->visibleAlerts($recipient)
             ->whereDoesntHave('reads', function ($query) use ($recipient) {
                 $query->where('recipient_id', $recipient->id);
             })
@@ -95,10 +96,19 @@ class AlertController extends Controller
     // ============================================================
     public function markRead(Request $request, Alert $alert): Response
     {
+        /** @var Recipient $recipient */
+        $recipient = $request->user();
+
+        $isVisible = $this->visibleAlerts($recipient)
+            ->whereKey($alert->id)
+            ->exists();
+
+        abort_unless($isVisible, 404);
+
         AlertRecipientRead::firstOrCreate(
             [
                 'alert_id' => $alert->id,
-                'recipient_id' => $request->user()->id,
+                'recipient_id' => $recipient->id,
             ],
             [
                 'read_at' => now(),
@@ -106,7 +116,7 @@ class AlertController extends Controller
             ]
         );
 
-        UserLogService::log($request->user(), 'Acknowledged an alert');
+        UserLogService::log($recipient, 'Acknowledged an alert');
 
         SseNotifier::touch('recipient-alerts');
 
@@ -121,7 +131,7 @@ class AlertController extends Controller
         /** @var Recipient $recipient */
         $recipient = $request->user();
 
-        $unreadAlertIds = Alert::whereJsonContains('target_roles', $recipient->role)
+        $unreadAlertIds = $this->visibleAlerts($recipient)
             ->whereDoesntHave('reads', function ($query) use ($recipient) {
                 $query->where('recipient_id', $recipient->id);
             })
@@ -228,5 +238,20 @@ class AlertController extends Controller
                 'failed_at' => null,
             ]);
         }
+    }
+
+    /**
+     * Alerts visible to a recipient. Newly registered accounts only see
+     * notifications generated on or after their registration date.
+     *
+     * @return Builder<Alert>
+     */
+    private function visibleAlerts(Recipient $recipient): Builder
+    {
+        return Alert::query()
+            ->whereJsonContains('target_roles', $recipient->role)
+            ->when($recipient->created_at, function (Builder $query) use ($recipient): void {
+                $query->where('sent_at', '>=', $recipient->created_at);
+            });
     }
 }

@@ -4,6 +4,7 @@ import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileCo
 import DeleteUser from '@/components/delete-user';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -66,7 +67,12 @@ export default function Profile({
                             </div>
 
                             <div className="grid gap-2">
-                                <Label htmlFor="email">Email address</Label>
+                                <div className="flex items-center gap-2">
+                                    <Label htmlFor="email">Email address</Label>
+                                    {auth.user.email_verified_at !== null && (
+                                        <Badge variant="secondary">Verified</Badge>
+                                    )}
+                                </div>
 
                                 <Input
                                     id="email"

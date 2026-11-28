@@ -19,6 +19,7 @@ class VerifyRecipientRequest extends FormRequest
         return [
             'id_number' => ['required', 'string'],
             'first_name' => ['required', 'string'],
+            'middle_name' => ['nullable', 'string', 'max:255'],
             'last_name' => ['required', 'string'],
         ];
     }

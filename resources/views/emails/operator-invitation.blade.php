@@ -1,44 +1,54 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Operator Account Activation</title>
-</head>
-<body style="font-family: Arial, sans-serif; line-height: 1.6; margin: 0; padding: 0; background: #f4f4f4;">
-    <div style="max-width: 600px; margin: 0 auto; padding: 20px; background: #ffffff;">
-        <h2 style="margin-top: 0;">Hello {{ $operator->first_name }},</h2>
+@extends('emails.layout')
 
-        <p>An operator account has been created for you. Please click the button below to activate your account and set your password:</p>
+@section('title', 'Operator Account Activation')
 
-        <p>
-            <a href="{{ $activationUrl }}"
-                style="display: inline-block; padding: 12px 24px; background: #4CAF50; color: #ffffff; text-decoration: none; border-radius: 4px;">
-                Activate Account
-            </a>
-        </p>
+@section('heading', 'Activate your operator account')
 
-        <p><strong>Account Details:</strong></p>
-        <ul>
-            <li>Operator ID: {{ $operator->operator_id }}</li>
-            <li>Name: {{ $operator->full_name }}</li>
-            <li>Email: {{ $operator->email }}</li>
-            <li>Contact: {{ $operator->contact_number }}</li>
-        </ul>
+@section('content')
+    <p style="margin: 0 0 16px;">Hello {{ $operator->first_name }},</p>
 
-        <p>If the button doesn't work, copy and paste this URL into your browser:</p>
-        <p style="word-break: break-all; background: #f5f5f5; padding: 10px; border-radius: 4px;">
-            {{ $activationUrl }}
-        </p>
+    <p style="margin: 0 0 20px;">
+        An operator account has been created for you. Use the button below to activate your account and set your password.
+    </p>
 
-        <p>This account was created for you by a system administrator. If you believe this was sent in error, please contact your administrator directly.</p>
-
-        <p>Regards,<br>System Administrator</p>
-
-        <div style="margin-top: 30px; font-size: 12px; color: #666;">
-            <p>This is an automated message, please do not reply to this email.</p>
-            <p>Token expires: {{ $expires_at->format('F j, Y g:i A') }}</p>
-        </div>
+    <div style="margin: 0 0 20px; text-align: center;">
+        <a href="{{ $activationUrl }}" style="display: inline-block; padding: 13px 28px; background-color: #2563eb; color: #ffffff; text-decoration: none; border-radius: 8px; font-size: 15px; font-weight: 700;">
+            Activate Account
+        </a>
     </div>
-</body>
-</html>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 20px; border: 1px solid #e5e7eb; border-radius: 8px; border-collapse: separate; overflow: hidden; font-size: 14px;">
+        <tr>
+            <td style="padding: 10px 14px; background-color: #f9fafb; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-weight: 600; width: 35%;">Operator ID</td>
+            <td style="padding: 10px 14px; border-bottom: 1px solid #e5e7eb; color: #111827;">{{ $operator->operator_id }}</td>
+        </tr>
+        <tr>
+            <td style="padding: 10px 14px; background-color: #f9fafb; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-weight: 600;">Name</td>
+            <td style="padding: 10px 14px; border-bottom: 1px solid #e5e7eb; color: #111827;">{{ $operator->full_name }}</td>
+        </tr>
+        <tr>
+            <td style="padding: 10px 14px; background-color: #f9fafb; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-weight: 600;">Email</td>
+            <td style="padding: 10px 14px; border-bottom: 1px solid #e5e7eb; color: #111827;">{{ $operator->email }}</td>
+        </tr>
+        <tr>
+            <td style="padding: 10px 14px; background-color: #f9fafb; color: #6b7280; font-weight: 600;">Contact</td>
+            <td style="padding: 10px 14px; color: #111827;">{{ $operator->contact_number }}</td>
+        </tr>
+    </table>
+
+    <p style="margin: 0 0 6px; color: #6b7280; font-size: 12px;">
+        If the button does not work, copy and paste this link into your browser:
+    </p>
+    <p style="margin: 0 0 20px; padding: 10px 12px; background-color: #f9fafb; border: 1px dashed #d1d5db; border-radius: 8px; color: #374151; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all;">
+        {{ $activationUrl }}
+    </p>
+
+    <p style="margin: 0;">
+        This account was created for you by a system administrator. If you believe this was sent in error,
+        please contact your administrator directly.
+    </p>
+@endsection
+
+@section('footer')
+    <p style="margin: 0 0 6px;">This activation link expires {{ $expires_at->format('F j, Y g:i A') }} (in {{ $expires_in_hours }} hours).</p>
+@endsection

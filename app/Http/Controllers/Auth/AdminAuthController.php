@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminLoginRequest;
 use App\Models\Admin\Admin;
+use App\Services\SystemSettingsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -15,19 +16,16 @@ class AdminAuthController extends Controller
     // ============================================================
     // 1. AUTH / LOGIN - Authenticate admin and issue token
     // ============================================================
-    
+
     /**
      * Authenticate an admin user and issue a Sanctum token
-     * Implements rate limiting: 5 attempts per minute
-     * 
-     * @param AdminLoginRequest $request
-     * @return JsonResponse
+     * Implements configurable failed-attempt throttling.
      */
     public function login(AdminLoginRequest $request): JsonResponse
     {
-        $throttleKey = 'admin-login:' . strtolower($request->email) . '|' . $request->ip();
+        $throttleKey = 'admin-login:'.strtolower($request->email).'|'.$request->ip();
 
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+        if (RateLimiter::tooManyAttempts($throttleKey, SystemSettingsService::maxLoginAttempts())) {
             $seconds = RateLimiter::availableIn($throttleKey);
 
             return response()->json([
@@ -42,8 +40,8 @@ class AdminAuthController extends Controller
             $admin->password ?? '$2y$10$invalidplaceholderhashvalueeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
         );
 
-        if (!$admin || !$passwordValid) {
-            RateLimiter::hit($throttleKey, 60);
+        if (! $admin || ! $passwordValid) {
+            RateLimiter::hit($throttleKey, SystemSettingsService::loginLockoutSeconds());
 
             return response()->json([
                 'message' => 'Invalid credentials.',
@@ -52,7 +50,11 @@ class AdminAuthController extends Controller
 
         RateLimiter::clear($throttleKey);
 
-        $token = $admin->createToken('admin-token')->plainTextToken;
+        $token = $admin->createToken(
+            'admin-token',
+            ['*'],
+            now()->addMinutes(SystemSettingsService::sessionTimeoutMinutes())
+        )->plainTextToken;
 
         return response()->json([
             'message' => 'Login successful.',
@@ -68,12 +70,9 @@ class AdminAuthController extends Controller
     // ============================================================
     // 2. AUTH / ME - Get authenticated admin profile
     // ============================================================
-    
+
     /**
      * Get the currently authenticated admin user
-     * 
-     * @param Request $request
-     * @return JsonResponse
      */
     public function me(Request $request): JsonResponse
     {
@@ -85,16 +84,13 @@ class AdminAuthController extends Controller
     // ============================================================
     // 3. AUTH / LOGOUT - Revoke current access token
     // ============================================================
-    
+
     /**
      * Logout the authenticated admin by revoking their current token
-     * 
-     * @param Request $request
-     * @return JsonResponse
      */
     public function logout(Request $request): JsonResponse
     {
-        /** @var \App\Models\Admin\Admin $user */
+        /** @var Admin $user */
         $user = $request->user();
         $user->currentAccessToken()?->delete();
 

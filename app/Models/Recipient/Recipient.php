@@ -3,16 +3,22 @@
 namespace App\Models\Recipient;
 
 use App\Models\Operator\AlertRecipientRead;
-use Illuminate\Database\Eloquent\Relations\HasMany;
+use App\Support\ProfilePhoto;
 use Database\Factories\RecipientFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
  * @property string $role
- * @property \Illuminate\Support\Carbon|null $email_verified_at
+ * @property Carbon|null $email_verified_at
+ * @property Carbon|null $phone_verified_at
+ * @property bool $phone_verified
+ *
  * @method \Laravel\Sanctum\PersonalAccessToken|null currentAccessToken()
  * @method \Illuminate\Database\Eloquent\Relations\MorphMany<\Laravel\Sanctum\PersonalAccessToken, $this> tokens()
  */
@@ -31,14 +37,19 @@ class Recipient extends Authenticatable
     protected $fillable = [
         'id_number',
         'first_name',
+        'middle_name',
         'last_name',
+        'photo',
         'role',
         'student_program',
         'student_year',
         'contact_number',
+        'phone_verified_at',
         'email',
+        'email_verified_at',
         'password',
         'status',
+        'address',
     ];
 
     protected $hidden = [
@@ -49,7 +60,30 @@ class Recipient extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'address' => 'array',
+            'phone_verified_at' => 'datetime',
+            'email_verified_at' => 'datetime',
         ];
+    }
+
+    /**
+     * @return Attribute<string|null, never>
+     */
+    protected function photoUrl(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => ProfilePhoto::url($this->photo),
+        );
+    }
+
+    /**
+     * @return Attribute<bool, never>
+     */
+    protected function phoneVerified(): Attribute
+    {
+        return Attribute::make(
+            get: fn () => $this->hasVerifiedPhone(),
+        );
     }
 
     /** @return HasMany<AlertRecipientRead, $this> */
@@ -66,6 +100,16 @@ class Recipient extends Authenticatable
     public function isDeactivated(): bool
     {
         return $this->status === 'deactivated';
+    }
+
+    public function hasVerifiedPhone(): bool
+    {
+        return $this->phone_verified_at !== null;
+    }
+
+    public function hasVerifiedEmail(): bool
+    {
+        return $this->email_verified_at !== null;
     }
 
     /** @return HasMany<AlertFeedback, $this> */
@@ -85,5 +129,4 @@ class Recipient extends Authenticatable
     {
         return $this->hasMany(SystemFeedback::class);
     }
-
 }

@@ -2,10 +2,12 @@
 
 namespace App\Providers;
 
+use App\Services\SystemSettingsService;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\URL;  
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -30,6 +32,21 @@ class AppServiceProvider extends ServiceProvider
         }
 
         $this->configureDefaults();
+        $this->configureMailBranding();
+    }
+
+    /**
+     * Apply the saved site identity to outgoing mail and email views.
+     */
+    protected function configureMailBranding(): void
+    {
+        View::composer('emails.*', function ($view): void {
+            $view->with([
+                'siteName' => SystemSettingsService::siteName(),
+                'siteEmail' => SystemSettingsService::siteEmail(),
+                'siteContactNumber' => SystemSettingsService::siteContactNumber(),
+            ]);
+        });
     }
 
     /**
@@ -43,14 +60,14 @@ class AppServiceProvider extends ServiceProvider
             app()->isProduction() && ! env('ALLOW_DESTRUCTIVE_COMMANDS', false),
         );
 
-        Password::defaults(fn (): ?Password => app()->isProduction()
-            ? Password::min(12)
-                ->mixedCase()
+        Password::defaults(function (): Password {
+            $rule = Password::min(9)
                 ->letters()
+                ->mixedCase()
                 ->numbers()
-                ->symbols()
-                ->uncompromised()
-            : null,
-        );
+                ->symbols();
+
+            return app()->isProduction() ? $rule->uncompromised() : $rule;
+        });
     }
 }

@@ -8,11 +8,15 @@ use App\Http\Requests\Operator\ActivateOperatorRequest;
 use App\Http\Requests\Operator\ForgotPasswordRequest;
 use App\Http\Requests\Operator\LoginOperatorRequest;
 use App\Http\Requests\Operator\ResetPasswordRequest;
+use App\Http\Requests\Operator\UpdateOperatorProfileRequest;
 use App\Mail\OperatorPasswordResetMail;
 use App\Models\Operator\Operator;
+use App\Services\SystemSettingsService;
 use App\Services\UserLogService;
+use App\Support\ProfilePhoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
@@ -82,6 +86,7 @@ class OperatorAuthController extends Controller
             'activation_token' => null,
             'activation_token_expires_at' => null,
             'activated_at' => now(),
+            'email_verified_at' => now(),
         ]);
 
         return response()->json([
@@ -103,13 +108,13 @@ class OperatorAuthController extends Controller
 
     /**
      * Authenticate an active operator and issue a Sanctum token
-     * Implements rate limiting: 5 attempts per minute
+     * Implements configurable failed-attempt throttling.
      */
     public function login(LoginOperatorRequest $request): JsonResponse
     {
         $throttleKey = 'operator-login:'.strtolower($request->email).'|'.$request->ip();
 
-        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+        if (RateLimiter::tooManyAttempts($throttleKey, SystemSettingsService::maxLoginAttempts())) {
             $seconds = RateLimiter::availableIn($throttleKey);
 
             return response()->json([
@@ -127,7 +132,7 @@ class OperatorAuthController extends Controller
         );
 
         if (! $operator || ! $passwordValid) {
-            RateLimiter::hit($throttleKey, 60);
+            RateLimiter::hit($throttleKey, SystemSettingsService::loginLockoutSeconds());
 
             return response()->json([
                 'message' => 'Invalid credentials.',
@@ -138,7 +143,11 @@ class OperatorAuthController extends Controller
 
         UserLogService::log($operator, 'Logged in');
 
-        $token = $operator->createToken('operator-token')->plainTextToken;
+        $token = $operator->createToken(
+            'operator-token',
+            ['*'],
+            now()->addMinutes(SystemSettingsService::sessionTimeoutMinutes())
+        )->plainTextToken;
 
         return response()->json([
             'message' => 'Login successful.',
@@ -325,6 +334,53 @@ class OperatorAuthController extends Controller
     }
 
     // ============================================================
+    // 9. AUTH / PROFILE - Update authenticated operator profile
+    // ============================================================
+
+    /**
+     * Update the authenticated operator's profile and photo.
+     */
+    public function updateProfile(UpdateOperatorProfileRequest $request): JsonResponse
+    {
+        $operator = $request->user();
+
+        if (! $operator instanceof Operator) {
+            throw new \LogicException('Expected Operator');
+        }
+
+        $validated = $request->validated();
+        $emailChanged = strtolower($operator->email) !== strtolower($validated['email']);
+
+        $operator->fill([
+            'first_name' => $validated['first_name'],
+            'last_name' => $validated['last_name'],
+            'contact_number' => $validated['contact_number'],
+            'email' => $validated['email'],
+        ]);
+
+        if ($emailChanged) {
+            $operator->email_verified_at = null;
+        }
+
+        if ($request->boolean('remove_photo')) {
+            ProfilePhoto::delete($operator->photo);
+            $operator->photo = null;
+        } elseif (($photo = $request->file('photo')) instanceof UploadedFile) {
+            ProfilePhoto::delete($operator->photo);
+            $operator->photo = ProfilePhoto::store($photo, 'profiles/operators');
+        }
+
+        $operator->save();
+
+        UserLogService::log($operator, 'Updated profile');
+
+        return response()->json([
+            'message' => 'Profile updated successfully.',
+            'operator' => $this->formatOperatorData($operator->fresh() ?? $operator),
+        ]);
+    }
+
+    // ============================================================
     // 6. HELPER METHODS - Supporting functions
     // ============================================================
 
@@ -393,7 +449,11 @@ class OperatorAuthController extends Controller
             'last_name' => $operator->last_name,
             'full_name' => $operator->full_name,
             'email' => $operator->email,
+            'email_verified_at' => $operator->email_verified_at,
+            'email_verified' => $operator->email_verified_at !== null,
             'contact_number' => $operator->contact_number,
+            'photo' => $operator->photo,
+            'photo_url' => $operator->photo_url,
             'status' => $operator->status,
             'status_label' => $operator->status_label,
             'activated_at' => $operator->activated_at,

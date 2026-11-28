@@ -1,30 +1,36 @@
-<!DOCTYPE html>
-<html>
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Access Request Rejected</title>
-</head>
-<body style="font-family: Arial, sans-serif; line-height: 1.6; margin: 0; padding: 0; background: #f4f4f4;">
-    <div style="max-width: 600px; margin: 0 auto; padding: 20px; background: #ffffff;">
-        <h2 style="margin-top: 0; color: #991b1b;">Hello {{ $accessRequest->first_name }},</h2>
+@extends('emails.layout')
 
-        <p>We regret to inform you that your access request has been <strong style="color: #991b1b;">rejected</strong>.</p>
+@section('title', 'Access Request Rejected')
 
-        <p><strong>Request details:</strong></p>
-        <ul>
-            <li><strong>ID Number:</strong> {{ $accessRequest->id_number }}</li>
-            <li><strong>Name:</strong> {{ $accessRequest->first_name }} {{ $accessRequest->last_name }}</li>
-            <li><strong>Email:</strong> {{ $accessRequest->email }}</li>
-        </ul>
+@section('heading', 'Your access request was rejected')
 
-        <p>If you believe this was done in error or you have additional information that may help, please contact an administrator for further assistance.</p>
+@section('content')
+    <p style="margin: 0 0 16px;">Hello {{ $accessRequest->first_name }},</p>
 
-        <p>Regards,<br>WBEAMS System</p>
+    <p style="margin: 0 0 16px;">
+        We regret to inform you that your access request has been
+        <span style="display: inline-block; padding: 3px 10px; background-color: #fee2e2; color: #991b1b; border-radius: 999px; font-size: 12px; font-weight: 700;">Rejected</span>
+    </p>
 
-        <div style="margin-top: 30px; font-size: 12px; color: #666;">
-            <p>This is an automated message, please do not reply to this email.</p>
-        </div>
-    </div>
-</body>
-</html>
+    <p style="margin: 0 0 16px;">Here are the details of your request:</p>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 0 0 20px; border: 1px solid #e5e7eb; border-radius: 8px; border-collapse: separate; overflow: hidden; font-size: 14px;">
+        <tr>
+            <td style="padding: 10px 14px; background-color: #f9fafb; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-weight: 600; width: 35%;">ID Number</td>
+            <td style="padding: 10px 14px; border-bottom: 1px solid #e5e7eb; color: #111827;">{{ $accessRequest->id_number }}</td>
+        </tr>
+        <tr>
+            <td style="padding: 10px 14px; background-color: #f9fafb; border-bottom: 1px solid #e5e7eb; color: #6b7280; font-weight: 600;">Name</td>
+            <td style="padding: 10px 14px; border-bottom: 1px solid #e5e7eb; color: #111827;">{{ $accessRequest->first_name }} {{ $accessRequest->last_name }}</td>
+        </tr>
+        <tr>
+            <td style="padding: 10px 14px; background-color: #f9fafb; color: #6b7280; font-weight: 600;">Email</td>
+            <td style="padding: 10px 14px; color: #111827;">{{ $accessRequest->email }}</td>
+        </tr>
+    </table>
+
+    <p style="margin: 0;">
+        If you believe this was done in error, or you have additional information that may help,
+        please contact an administrator for further assistance.
+    </p>
+@endsection
