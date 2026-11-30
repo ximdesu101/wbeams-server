@@ -12,6 +12,7 @@ use App\Support\PhilippinePhoneNumber;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
 use LogicException;
@@ -44,6 +45,14 @@ class SendAlertSmsNotifications implements ShouldBeUnique, ShouldQueue
     public function uniqueId(): string
     {
         return (string) ($this->notificationLogId ?? 'alert-'.$this->alert?->id);
+    }
+
+    /**
+     * @return array<int, object>
+     */
+    public function middleware(): array
+    {
+        return [new RateLimited('alert-sms')];
     }
 
     public function handle(PhilSmsService $philSmsService): void

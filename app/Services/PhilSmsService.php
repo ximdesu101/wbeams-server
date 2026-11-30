@@ -18,13 +18,6 @@ class PhilSmsService
         $senderId = config('services.philsms.sender_id');
         $endpoint = config('services.philsms.endpoint');
 
-        Log::debug('PhilSMS config check', [
-            'token_length' => strlen((string) $apiToken),
-            'token_prefix' => substr((string) $apiToken, 0, 6),
-            'sender_id' => $senderId,
-            'endpoint' => $endpoint,
-        ]);
-
         if (blank($apiToken) || blank($senderId)) {
             throw new RuntimeException('PhilSMS is not configured. Set PHILSMS_API_TOKEN and PHILSMS_SENDER_ID.');
         }
@@ -47,7 +40,8 @@ class PhilSmsService
                 ->acceptJson()
                 ->asJson()
                 ->post($endpoint, [
-                    'recipient' => '+'.$recipient,
+                    // PhilSMS expects E.164 digits without a leading plus sign.
+                    'recipient' => $recipient,
                     'sender_id' => $senderId,
                     'type' => 'plain',
                     'message' => $message,

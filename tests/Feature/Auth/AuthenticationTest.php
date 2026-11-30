@@ -2,7 +2,14 @@
 
 use App\Models\User;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Laravel\Fortify\Features;
+
+beforeEach(function () {
+    if (! Route::has('login')) {
+        $this->markTestSkipped('Web starter routes are disabled in this deployment.');
+    }
+});
 
 test('login screen can be rendered', function () {
     $response = $this->get(route('login'));

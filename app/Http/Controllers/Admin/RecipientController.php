@@ -28,10 +28,10 @@ class RecipientController extends Controller
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
-                $q->where('first_name', 'like', "%{$search}%")
-                    ->orWhere('last_name', 'like', "%{$search}%")
-                    ->orWhere('id_number', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
+                $q->where('first_name', 'like', LikeSearch::wrap($search))
+                    ->orWhere('last_name', 'like', LikeSearch::wrap($search))
+                    ->orWhere('id_number', 'like', LikeSearch::wrap($search))
+                    ->orWhere('email', 'like', LikeSearch::wrap($search));
             });
         }
 

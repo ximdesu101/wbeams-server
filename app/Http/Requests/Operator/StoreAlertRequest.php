@@ -26,7 +26,7 @@ class StoreAlertRequest extends FormRequest
             'target_roles' => ['required', 'array', 'min:1'],
             'target_roles.*' => ['in:student,faculty,staff'],
             'channels' => ['required', 'array', 'min:1'],
-            'channels.*' => ['in:email,web_push,sms'],
+            'channels.*' => ['in:email,sms'],
         ];
     }
 }

@@ -10,6 +10,7 @@ use App\Models\Recipient\Recipient;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\URL;
 use LogicException;
@@ -42,6 +43,14 @@ class SendAlertEmailNotifications implements ShouldBeUnique, ShouldQueue
     public function uniqueId(): string
     {
         return (string) ($this->notificationLogId ?? 'alert-'.$this->alert?->id);
+    }
+
+    /**
+     * @return array<int, object>
+     */
+    public function middleware(): array
+    {
+        return [new RateLimited('alert-email')];
     }
 
     public function handle(): void

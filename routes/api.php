@@ -17,6 +17,7 @@ use App\Http\Controllers\Auth\AdminAuthController;
 use App\Http\Controllers\Auth\OperatorAuthController;
 use App\Http\Controllers\Auth\RecipientAuthController;
 use App\Http\Controllers\LandingStatsController;
+use App\Http\Controllers\MediaController;
 use App\Http\Controllers\Operator\AlertController as OperatorAlertController;
 use App\Http\Controllers\Operator\EmergencyCategoryController as OperatorEmergencyCategoryController;
 use App\Http\Controllers\Operator\ReportController as OperatorReportController;
@@ -31,11 +32,12 @@ Route::get('/public/settings', [SystemSettingController::class, 'publicIndex']);
 Route::get('/public/maintenance-status', [SystemSettingController::class, 'maintenanceStatus']);
 Route::get('/public/stats', [LandingStatsController::class, 'index']);
 Route::get('/public/testimonials', [LandingStatsController::class, 'testimonials']);
+Route::get('/media', [MediaController::class, 'show'])->name('media.show');
 
 /* ------------------------- Admin Routes ------------------------- */
 // Admin Auth
 Route::prefix('admin')->group(function () {
-    Route::post('/login', [AdminAuthController::class, 'login']);
+    Route::post('/login', [AdminAuthController::class, 'login'])->middleware('throttle:10,1');
 
     Route::middleware(['auth:admin', 'session.refresh'])->group(function () {
         Route::get('/me', [AdminAuthController::class, 'me']);
@@ -140,9 +142,12 @@ Route::prefix('admin/operators')->middleware(['auth:admin', 'session.refresh'])-
 /* ------------------------- Operator Routes ------------------------- */
 // Operator Auth
 Route::prefix('operator')->middleware('maintenance')->group(function () {
-    Route::get('/validate-token', [OperatorAuthController::class, 'validateToken']);
-    Route::post('/activate', [OperatorAuthController::class, 'activate']);
-    Route::post('/login', [OperatorAuthController::class, 'login']);
+    Route::get('/validate-token', [OperatorAuthController::class, 'validateToken'])->middleware('throttle:20,1');
+    Route::post('/activate', [OperatorAuthController::class, 'activate'])->middleware('throttle:10,1');
+    Route::post('/login', [OperatorAuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/forgot-password', [OperatorAuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
+    Route::get('/validate-reset-token', [OperatorAuthController::class, 'validateResetToken'])->middleware('throttle:20,1');
+    Route::post('/reset-password', [OperatorAuthController::class, 'resetPassword'])->middleware('throttle:10,1');
 
     Route::middleware(['auth:operator', 'session.refresh'])->group(function () {
         Route::get('/me', [OperatorAuthController::class, 'me']);
@@ -172,14 +177,14 @@ Route::prefix('operator/reports')->middleware(['maintenance', 'auth:operator', '
 /* ------------------------- Recipient Routes ------------------------- */
 // Recipient Auth
 Route::prefix('recipient')->middleware('maintenance')->group(function () {
-    Route::post('/verify', [RecipientAuthController::class, 'verify']);
-    Route::post('/register', [RecipientAuthController::class, 'register']);
-    Route::post('/request-access', [RecipientAuthController::class, 'requestAccess']);
-    Route::post('/login', [RecipientAuthController::class, 'login']);
-    Route::post('/registration/send-code', [RecipientAuthController::class, 'sendRegistrationCode']);
-    Route::post('/registration/verify-code', [RecipientAuthController::class, 'verifyRegistrationCode']);
-    Route::post('/password/send-reset-code', [RecipientAuthController::class, 'sendPasswordResetCode']);
-    Route::post('/password/reset', [RecipientAuthController::class, 'resetPassword']);
+    Route::post('/verify', [RecipientAuthController::class, 'verify'])->middleware('throttle:10,1');
+    Route::post('/register', [RecipientAuthController::class, 'register'])->middleware('throttle:10,1');
+    Route::post('/request-access', [RecipientAuthController::class, 'requestAccess'])->middleware('throttle:5,1');
+    Route::post('/login', [RecipientAuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/registration/send-code', [RecipientAuthController::class, 'sendRegistrationCode'])->middleware('throttle:5,1');
+    Route::post('/registration/verify-code', [RecipientAuthController::class, 'verifyRegistrationCode'])->middleware('throttle:10,1');
+    Route::post('/password/send-reset-code', [RecipientAuthController::class, 'sendPasswordResetCode'])->middleware('throttle:5,1');
+    Route::post('/password/reset', [RecipientAuthController::class, 'resetPassword'])->middleware('throttle:10,1');
 
     Route::middleware(['auth:recipient', 'session.refresh'])->group(function () {
         Route::get('/me', [RecipientAuthController::class, 'me']);

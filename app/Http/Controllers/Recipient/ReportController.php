@@ -12,11 +12,12 @@ use App\Support\SseNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 
 class ReportController extends Controller
 {
     /**
-     * Build a public URL for a stored media path, or null.
+     * Build a temporary signed URL for a stored media path, or null.
      */
     private function mediaUrl(?string $path): ?string
     {
@@ -24,7 +25,12 @@ class ReportController extends Controller
             return null;
         }
 
-        return Storage::disk('public')->url($path);
+        $disk = Storage::disk('local')->exists($path) ? 'local' : 'public';
+
+        return URL::temporarySignedRoute('media.show', now()->addMinutes(60), [
+            'path' => $path,
+            'disk' => $disk,
+        ]);
     }
 
     /**
@@ -70,13 +76,15 @@ class ReportController extends Controller
         /** @var Recipient $recipient */
         $recipient = $request->user();
 
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+
         $reports = Report::where('recipient_id', $recipient->id)
             ->with('recipient:id,id_number,first_name,last_name,role,email')
             ->orderByDesc('created_at')
-            ->get()
-            ->map(fn (Report $report) => $this->formatReport($report));
+            ->paginate($perPage)
+            ->through(fn (Report $report) => $this->formatReport($report));
 
-        return response()->json(['data' => $reports]);
+        return response()->json($reports);
     }
 
     // ============================================================
@@ -92,20 +100,22 @@ class ReportController extends Controller
         $voicePath = null;
 
         if ($request->hasFile('video')) {
-            $videoPath = $request->file('video')->store('reports/videos', 'public');
+            $videoPath = $request->file('video')->store('reports/videos', 'local');
         }
 
         if ($request->hasFile('voice')) {
-            $voicePath = $request->file('voice')->store('reports/voices', 'public');
+            $voicePath = $request->file('voice')->store('reports/voices', 'local');
         }
+
+        $coordinates = $request->coordinatesForLocation();
 
         $report = Report::create([
             'recipient_id' => $recipient->id,
-            'title' => $request->title,
-            'location' => $request->location,
-            'urgency' => $request->urgency,
-            'latitude' => $request->latitude,
-            'longitude' => $request->longitude,
+            'title' => $request->validated('title'),
+            'location' => $request->validated('location'),
+            'urgency' => $request->validated('urgency'),
+            'latitude' => $coordinates['lat'] ?? $request->validated('latitude'),
+            'longitude' => $coordinates['lng'] ?? $request->validated('longitude'),
             'video_path' => $videoPath,
             'voice_path' => $voicePath,
             'status' => 'pending',
@@ -143,10 +153,12 @@ class ReportController extends Controller
         }
 
         if ($model->video_path) {
+            Storage::disk('local')->delete($model->video_path);
             Storage::disk('public')->delete($model->video_path);
         }
 
         if ($model->voice_path) {
+            Storage::disk('local')->delete($model->voice_path);
             Storage::disk('public')->delete($model->voice_path);
         }
 

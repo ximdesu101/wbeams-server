@@ -29,7 +29,7 @@ test('operator can update their profile information', function () {
 });
 
 test('operator can upload replace and remove their profile photo', function () {
-    Storage::fake('public');
+    Storage::fake('local');
 
     $operator = Operator::factory()->create();
 
@@ -42,8 +42,9 @@ test('operator can upload replace and remove their profile photo', function () {
     $firstPath = $response->json('operator.photo');
 
     expect($firstPath)->toStartWith('profiles/operators/')
-        ->and(Storage::disk('public')->exists($firstPath))->toBeTrue()
-        ->and($response->json('operator.photo_url'))->toBe(Storage::disk('public')->url($firstPath));
+        ->and(Storage::disk('local')->exists($firstPath))->toBeTrue()
+        ->and($response->json('operator.photo_url'))->toContain('/api/media')
+        ->and($response->json('operator.photo_url'))->toContain('signature=');
 
     $replacementResponse = $this->actingAs($operator, 'operator')
         ->patch('/api/operator/profile', array_merge(operatorProfilePayload(), [
@@ -54,8 +55,8 @@ test('operator can upload replace and remove their profile photo', function () {
     $secondPath = $replacementResponse->json('operator.photo');
 
     expect($secondPath)->not->toBe($firstPath)
-        ->and(Storage::disk('public')->exists($firstPath))->toBeFalse()
-        ->and(Storage::disk('public')->exists($secondPath))->toBeTrue();
+        ->and(Storage::disk('local')->exists($firstPath))->toBeFalse()
+        ->and(Storage::disk('local')->exists($secondPath))->toBeTrue();
 
     $this->actingAs($operator, 'operator')
         ->patchJson('/api/operator/profile', array_merge(operatorProfilePayload(), [
@@ -65,7 +66,7 @@ test('operator can upload replace and remove their profile photo', function () {
         ->assertJsonPath('operator.photo', null)
         ->assertJsonPath('operator.photo_url', null);
 
-    expect(Storage::disk('public')->exists($secondPath))->toBeFalse();
+    expect(Storage::disk('local')->exists($secondPath))->toBeFalse();
 });
 
 test('operator profile rejects invalid contact numbers', function () {

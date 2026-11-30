@@ -30,14 +30,16 @@ class AlertController extends Controller
             ->get(['alert_id', 'acknowledged_via'])
             ->keyBy('alert_id');
 
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
+
         $alerts = $this->visibleAlerts($recipient)
             ->with([
                 'alertType:id,name,icon,color',
                 'operator:id,first_name,last_name',
             ])
             ->orderByDesc('sent_at')
-            ->get()
-            ->map(function ($alert) use ($reads) {
+            ->paginate($perPage)
+            ->through(function ($alert) use ($reads) {
                 $read = $reads->get($alert->id);
                 $alert->is_read = $read !== null;
                 $alert->acknowledged_via = $alert->status === 'resolved'
@@ -47,7 +49,7 @@ class AlertController extends Controller
                 return $alert;
             });
 
-        return response()->json(['data' => $alerts]);
+        return response()->json($alerts);
     }
 
     // ============================================================
@@ -147,7 +149,7 @@ class AlertController extends Controller
         ]);
 
         if ($rows->isNotEmpty()) {
-            AlertRecipientRead::insert($rows->toArray());
+            AlertRecipientRead::insertOrIgnore($rows->toArray());
             UserLogService::log($recipient, 'Acknowledged an alert');
         }
 
@@ -165,6 +167,12 @@ class AlertController extends Controller
         if (! $request->hasValidSignature()) {
             abort(403, 'This acknowledgment link is invalid or has expired.');
         }
+
+        $isVisible = $this->visibleAlerts($recipient)
+            ->whereKey($alert->id)
+            ->exists();
+
+        abort_unless($isVisible, 404);
 
         AlertRecipientRead::firstOrCreate(
             [
@@ -198,6 +206,12 @@ class AlertController extends Controller
         if (! $request->hasValidSignature()) {
             abort(403, 'This acknowledgment link is invalid or has expired.');
         }
+
+        $isVisible = $this->visibleAlerts($recipient)
+            ->whereKey($alert->id)
+            ->exists();
+
+        abort_unless($isVisible, 404);
 
         AlertRecipientRead::firstOrCreate(
             [

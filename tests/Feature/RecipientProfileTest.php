@@ -31,7 +31,7 @@ test('recipient can update their profile information', function () {
 });
 
 test('recipient can upload replace and remove their profile photo', function () {
-    Storage::fake('public');
+    Storage::fake('local');
 
     $recipient = Recipient::factory()->student()->create();
 
@@ -44,8 +44,9 @@ test('recipient can upload replace and remove their profile photo', function () 
     $firstPath = $response->json('data.photo');
 
     expect($firstPath)->toStartWith('profiles/recipients/')
-        ->and(Storage::disk('public')->exists($firstPath))->toBeTrue()
-        ->and($response->json('data.photo_url'))->toBe(Storage::disk('public')->url($firstPath));
+        ->and(Storage::disk('local')->exists($firstPath))->toBeTrue()
+        ->and($response->json('data.photo_url'))->toContain('/api/media')
+        ->and($response->json('data.photo_url'))->toContain('signature=');
 
     $replacementResponse = $this->actingAs($recipient, 'recipient')
         ->patch('/api/recipient/profile', array_merge(recipientProfilePayload(), [
@@ -56,8 +57,8 @@ test('recipient can upload replace and remove their profile photo', function () 
     $secondPath = $replacementResponse->json('data.photo');
 
     expect($secondPath)->not->toBe($firstPath)
-        ->and(Storage::disk('public')->exists($firstPath))->toBeFalse()
-        ->and(Storage::disk('public')->exists($secondPath))->toBeTrue();
+        ->and(Storage::disk('local')->exists($firstPath))->toBeFalse()
+        ->and(Storage::disk('local')->exists($secondPath))->toBeTrue();
 
     $this->actingAs($recipient, 'recipient')
         ->patchJson('/api/recipient/profile', array_merge(recipientProfilePayload(), [
@@ -67,7 +68,7 @@ test('recipient can upload replace and remove their profile photo', function () 
         ->assertJsonPath('data.photo', null)
         ->assertJsonPath('data.photo_url', null);
 
-    expect(Storage::disk('public')->exists($secondPath))->toBeFalse();
+    expect(Storage::disk('local')->exists($secondPath))->toBeFalse();
 });
 
 test('recipient profile rejects invalid contact numbers', function () {

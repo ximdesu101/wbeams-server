@@ -4,8 +4,10 @@ namespace App\Providers;
 
 use App\Services\SystemSettingsService;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
@@ -33,6 +35,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->configureDefaults();
         $this->configureMailBranding();
+        $this->configureQueueRateLimiting();
     }
 
     /**
@@ -68,6 +71,20 @@ class AppServiceProvider extends ServiceProvider
                 ->symbols();
 
             return app()->isProduction() ? $rule->uncompromised() : $rule;
+        });
+    }
+
+    /**
+     * Backpressure for outbound alert notifications to avoid provider spikes.
+     */
+    protected function configureQueueRateLimiting(): void
+    {
+        RateLimiter::for('alert-email', function (): Limit {
+            return Limit::perMinute((int) env('ALERT_EMAIL_RATE_LIMIT_PER_MINUTE', 60));
+        });
+
+        RateLimiter::for('alert-sms', function (): Limit {
+            return Limit::perMinute((int) env('ALERT_SMS_RATE_LIMIT_PER_MINUTE', 30));
         });
     }
 }

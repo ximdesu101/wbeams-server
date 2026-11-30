@@ -29,7 +29,7 @@ class UserLogService
             'actor_email' => $actor->email ?? '',
             'actor_contact' => $actor->contact_number ?? null,
             'actor_role' => $role,
-            'activity' => $activity,
+            'activity' => mb_substr($activity, 0, 255),
             'logged_at' => now(),
         ]);
     }

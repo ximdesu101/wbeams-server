@@ -21,14 +21,14 @@ return [
 
     'allowed_origins' => [
         // Local development
-        'http://localhost:5173', 
-        'http://localhost:5174', 
+        'http://localhost:5173',
+        'http://localhost:5174',
         'http://localhost:5175',
 
         // Production
         'https://admin-nwssusjcalerts.vercel.app',
         'https://operator-nwssusjcalerts.vercel.app',
-        'https://nwssusjcalerts.vercel.app'
+        'https://nwssusjcalerts.vercel.app',
     ],
 
     'allowed_origins_patterns' => [],
@@ -39,6 +39,7 @@ return [
 
     'max_age' => 0,
 
+    // WBEAMS SPAs authenticate with Bearer tokens, not Sanctum cookies.
     'supports_credentials' => false,
 
 ];

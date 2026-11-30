@@ -1,6 +1,13 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\Route;
+
+beforeEach(function () {
+    if (! Route::has('dashboard')) {
+        $this->markTestSkipped('Web starter routes are disabled in this deployment.');
+    }
+});
 
 test('guests are redirected to the login page', function () {
     $response = $this->get(route('dashboard'));

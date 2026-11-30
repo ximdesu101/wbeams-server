@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureNotInMaintenance;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RefreshSessionExpiry;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -25,12 +26,19 @@ return Application::configure(basePath: dirname(__DIR__))
             'session.refresh' => RefreshSessionExpiry::class,
         ]);
 
-        $middleware->statefulApi();
+        // Token-based API auth is used by the admin/operator/recipient SPAs.
+        // Stateful Sanctum cookie auth is intentionally not enabled.
+        // $middleware->statefulApi();
 
         $middleware->web(append: [
+            SecurityHeaders::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
+        ]);
+
+        $middleware->api(append: [
+            SecurityHeaders::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

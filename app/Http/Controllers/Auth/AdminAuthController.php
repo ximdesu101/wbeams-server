@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminLoginRequest;
 use App\Models\Admin\Admin;
 use App\Services\SystemSettingsService;
+use App\Services\UserLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -50,6 +51,8 @@ class AdminAuthController extends Controller
 
         RateLimiter::clear($throttleKey);
 
+        UserLogService::log($admin, 'Logged in');
+
         $token = $admin->createToken(
             'admin-token',
             ['*'],
@@ -93,6 +96,8 @@ class AdminAuthController extends Controller
         /** @var Admin $user */
         $user = $request->user();
         $user->currentAccessToken()?->delete();
+
+        UserLogService::log($user, 'Logged out');
 
         return response()->json([
             'message' => 'Logged out successfully.',

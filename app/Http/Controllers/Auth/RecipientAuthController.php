@@ -148,6 +148,7 @@ class RecipientAuthController extends Controller
         $masterlist = Masterlist::where('id_number', $request->id_number)
             ->whereRaw('LOWER(first_name) = ?', [strtolower(trim($request->first_name))])
             ->whereRaw('LOWER(last_name) = ?', [strtolower(trim($request->last_name))])
+            ->whereNull('claimed_at')
             ->first();
 
         if (! $masterlist) {
@@ -192,6 +193,7 @@ class RecipientAuthController extends Controller
         $masterlist = Masterlist::where('id_number', $request->id_number)
             ->whereRaw('LOWER(first_name) = ?', [strtolower(trim($request->first_name))])
             ->whereRaw('LOWER(last_name) = ?', [strtolower(trim($request->last_name))])
+            ->whereNull('claimed_at')
             ->first();
 
         if (! $masterlist) {
@@ -216,7 +218,10 @@ class RecipientAuthController extends Controller
                 'password' => $request->password,
             ]);
 
-            $masterlist->delete();
+            $masterlist->forceFill([
+                'claimed_at' => now(),
+                'registered_recipient_id' => $recipient->id,
+            ])->save();
 
             return $recipient;
         });

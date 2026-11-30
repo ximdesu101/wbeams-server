@@ -45,10 +45,10 @@ class AlertFactory extends Factory
         return $this->state(fn () => ['channels' => ['email']]);
     }
 
-    /** Alert without email channel (in-app only). */
+    /** Alert without email channel. */
     public function withoutEmail(): static
     {
-        return $this->state(fn () => ['channels' => ['web_push']]);
+        return $this->state(fn () => ['channels' => ['sms']]);
     }
 
     /** Alert with SMS channel. */

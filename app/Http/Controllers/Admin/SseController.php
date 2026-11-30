@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Support\SseNotifier;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SseController extends Controller
@@ -17,7 +18,9 @@ class SseController extends Controller
     {
         abort_unless(in_array($channel, SseNotifier::CHANNELS, true), 404);
 
-        return $this->streamChannels([$channel]);
+        $token = $request->user()?->currentAccessToken();
+
+        return $this->streamChannels([$channel], $token instanceof PersonalAccessToken ? $token->id : null);
     }
 
     /**
@@ -25,7 +28,9 @@ class SseController extends Controller
      */
     public function adminStream(Request $request): StreamedResponse
     {
-        return $this->streamChannels(SseNotifier::ADMIN_CHANNELS);
+        $token = $request->user()?->currentAccessToken();
+
+        return $this->streamChannels(SseNotifier::ADMIN_CHANNELS, $token instanceof PersonalAccessToken ? $token->id : null);
     }
 
     /**
@@ -33,7 +38,9 @@ class SseController extends Controller
      */
     public function operatorStream(Request $request): StreamedResponse
     {
-        return $this->streamChannels(SseNotifier::OPERATOR_CHANNELS);
+        $token = $request->user()?->currentAccessToken();
+
+        return $this->streamChannels(SseNotifier::OPERATOR_CHANNELS, $token instanceof PersonalAccessToken ? $token->id : null);
     }
 
     /**
@@ -41,19 +48,21 @@ class SseController extends Controller
      */
     public function recipientStream(Request $request): StreamedResponse
     {
-        return $this->streamChannels(SseNotifier::RECIPIENT_CHANNELS);
+        $token = $request->user()?->currentAccessToken();
+
+        return $this->streamChannels(SseNotifier::RECIPIENT_CHANNELS, $token instanceof PersonalAccessToken ? $token->id : null);
     }
 
     /**
      * @param  list<string>  $channels
      */
-    private function streamChannels(array $channels): StreamedResponse
+    private function streamChannels(array $channels, ?int $tokenId = null): StreamedResponse
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_write_close();
         }
 
-        return response()->stream(function () use ($channels) {
+        return response()->stream(function () use ($channels, $tokenId) {
             ignore_user_abort(true);
             set_time_limit(0);
 
@@ -71,6 +80,12 @@ class SseController extends Controller
             $lastSeen = array_fill_keys($channels, null);
             $secondsElapsed = 0;
 
+            echo "retry: 5000\n\n";
+            if (ob_get_level() > 0) {
+                @ob_flush();
+            }
+            flush();
+
             try {
                 while (true) {
                     if (connection_aborted()) {
@@ -84,10 +99,10 @@ class SseController extends Controller
                             $lastSeen[$channel] = $updatedAt;
 
                             echo "event: updated\n";
-                            echo 'data: ' . json_encode([
+                            echo 'data: '.json_encode([
                                 'channel' => $channel,
                                 'updated_at' => $updatedAt,
-                            ]) . "\n\n";
+                            ])."\n\n";
 
                             if (ob_get_level() > 0) {
                                 @ob_flush();
@@ -107,10 +122,20 @@ class SseController extends Controller
                         flush();
                     }
 
+                    if ($tokenId !== null && $secondsElapsed % 30 === 0) {
+                        $token = PersonalAccessToken::query()->find($tokenId);
+                        if (! $token || ($token->expires_at !== null && $token->expires_at->isPast())) {
+                            break;
+                        }
+                    }
+
                     sleep(1);
                     $secondsElapsed++;
 
-                    if ($secondsElapsed >= 600) {
+                    // Recycle connections regularly to reduce long-held PHP workers.
+                    // Clients should auto-reconnect; full realtime scaling may require a dedicated SSE/WS service.
+                    $maxSeconds = max(30, (int) config('sse.max_seconds', 120));
+                    if ($secondsElapsed >= $maxSeconds) {
                         break;
                     }
                 }

@@ -21,17 +21,17 @@ class ReportController extends Controller
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('details', 'like', "%{$search}%")
-                    ->orWhere('location', 'like', "%{$search}%")
+                $q->where('title', 'like', LikeSearch::wrap($search))
+                    ->orWhere('details', 'like', LikeSearch::wrap($search))
+                    ->orWhere('location', 'like', LikeSearch::wrap($search))
                     ->orWhereHas('recipient', function ($rq) use ($search) {
-                        $rq->where('first_name', 'like', "%{$search}%")
-                            ->orWhere('last_name', 'like', "%{$search}%");
+                        $rq->where('first_name', 'like', LikeSearch::wrap($search))
+                            ->orWhere('last_name', 'like', LikeSearch::wrap($search));
                     })
                     ->orWhereHas('handledByOperator', function ($oq) use ($search) {
-                        $oq->where('first_name', 'like', "%{$search}%")
-                            ->orWhere('last_name', 'like', "%{$search}%")
-                            ->orWhere('operator_id', 'like', "%{$search}%");
+                        $oq->where('first_name', 'like', LikeSearch::wrap($search))
+                            ->orWhere('last_name', 'like', LikeSearch::wrap($search))
+                            ->orWhere('operator_id', 'like', LikeSearch::wrap($search));
                     });
             });
         }

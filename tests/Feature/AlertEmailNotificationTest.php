@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\DispatchAlertNotifications;
 use App\Jobs\SendAlertEmailNotifications;
 use App\Mail\AlertNotificationMail;
 use App\Models\Admin\AlertType;
@@ -16,15 +17,14 @@ use Illuminate\Support\Facades\URL;
 // Operator store — job dispatched when email channel selected
 // ============================================================
 
-test('storing an alert with email channel dispatches SendAlertEmailNotifications job', function () {
+test('storing an alert with email channel dispatches alert notification fan-out job', function () {
     Queue::fake();
 
     $operator = Operator::factory()->active()->create();
-
     $alertType = AlertType::factory()->create();
-    $recipient = Recipient::factory()->student()->create();
+    Recipient::factory()->student()->create();
 
-    $this->actingAs($operator, 'operator')
+    $response = $this->actingAs($operator, 'operator')
         ->postJson('/api/operator/alerts', [
             'alert_type_id' => $alertType->id,
             'title' => 'Test Emergency',
@@ -35,8 +35,8 @@ test('storing an alert with email channel dispatches SendAlertEmailNotifications
         ])
         ->assertStatus(201);
 
-    Queue::assertPushed(SendAlertEmailNotifications::class, function ($job) use ($recipient) {
-        return NotificationLog::find($job->notificationLogId)?->recipient_id === $recipient->id;
+    Queue::assertPushed(DispatchAlertNotifications::class, function ($job) use ($response) {
+        return $job->alertId === $response->json('id');
     });
 });
 
@@ -49,11 +49,11 @@ test('storing an alert without email channel does not dispatch SendAlertEmailNot
     $this->actingAs($operator, 'operator')
         ->postJson('/api/operator/alerts', [
             'alert_type_id' => $alertType->id,
-            'title' => 'In-App Only',
+            'title' => 'SMS Only',
             'message' => 'No email.',
             'severity' => 'low',
             'target_roles' => ['staff'],
-            'channels' => ['web_push'],
+            'channels' => ['sms'],
         ])
         ->assertStatus(201);
 

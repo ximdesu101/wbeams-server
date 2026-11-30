@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\DispatchAlertNotifications;
 use App\Jobs\SendAlertSmsNotifications;
 use App\Models\Admin\AlertType;
 use App\Models\NotificationLog;
@@ -20,14 +21,14 @@ beforeEach(function () {
     ]);
 });
 
-test('storing an alert with sms channel dispatches SendAlertSmsNotifications job', function () {
+test('storing an alert with sms channel dispatches alert notification fan-out job', function () {
     Queue::fake();
 
     $operator = Operator::factory()->active()->create();
     $alertType = AlertType::factory()->create();
-    $recipient = Recipient::factory()->student()->create();
+    Recipient::factory()->student()->create();
 
-    $this->actingAs($operator, 'operator')
+    $response = $this->actingAs($operator, 'operator')
         ->postJson('/api/operator/alerts', [
             'alert_type_id' => $alertType->id,
             'title' => 'Test Emergency',
@@ -38,8 +39,8 @@ test('storing an alert with sms channel dispatches SendAlertSmsNotifications job
         ])
         ->assertStatus(201);
 
-    Queue::assertPushed(SendAlertSmsNotifications::class, function ($job) use ($recipient) {
-        return NotificationLog::find($job->notificationLogId)?->recipient_id === $recipient->id;
+    Queue::assertPushed(DispatchAlertNotifications::class, function ($job) use ($response) {
+        return $job->alertId === $response->json('id');
     });
 });
 
@@ -52,11 +53,11 @@ test('storing an alert without sms channel does not dispatch SendAlertSmsNotific
     $this->actingAs($operator, 'operator')
         ->postJson('/api/operator/alerts', [
             'alert_type_id' => $alertType->id,
-            'title' => 'In-App Only',
+            'title' => 'Email Only',
             'message' => 'No sms.',
             'severity' => 'low',
             'target_roles' => ['staff'],
-            'channels' => ['web_push'],
+            'channels' => ['email'],
         ])
         ->assertStatus(201);
 
@@ -172,7 +173,7 @@ test('SendAlertSmsNotifications includes signed acknowledge link in sms payload'
 
         return str_contains($payload['message'] ?? '', 'Acknowledge:')
             && str_contains($payload['message'] ?? '', 'acknowledge-sms')
-            && ($payload['recipient'] ?? null) === '+639171234567'
+            && ($payload['recipient'] ?? null) === '639171234567'
             && ($payload['sender_id'] ?? null) === 'WBEAMS'
             && ($payload['type'] ?? null) === 'plain';
     });

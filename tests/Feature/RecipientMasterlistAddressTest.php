@@ -76,7 +76,7 @@ test('verification returns the matched masterlist middle name and address', func
         ->assertJsonPath('data.address.street', 'Purok 3, Maharlika Highway');
 });
 
-test('registration uses the masterlist identity and address and consumes the masterlist entry', function () {
+test('registration uses the masterlist identity and address and claims the masterlist entry', function () {
     $masterlistAddress = samplePsgcAddress();
     $masterlist = Masterlist::create([
         'id_number' => '2026-00789',
@@ -98,8 +98,8 @@ test('registration uses the masterlist identity and address and consumes the mas
         'contact_number' => '09171234567',
         'email' => $email,
         'email_code' => '123456',
-        'password' => 'password-123',
-        'password_confirmation' => 'password-123',
+        'password' => 'NewPassword123!',
+        'password_confirmation' => 'NewPassword123!',
     ]);
 
     $response->assertCreated()
@@ -108,11 +108,14 @@ test('registration uses the masterlist identity and address and consumes the mas
 
     $recipient = Recipient::where('email', $email)->firstOrFail();
 
+    $claimedMasterlist = Masterlist::where('id_number', '2026-00789')->firstOrFail();
+
     expect($recipient->middle_name)->toBe('Masterlist Middle')
         ->and($recipient->address)->toBe($masterlistAddress)
         ->and($recipient->first_name)->toBe($masterlist->first_name)
         ->and($recipient->role)->toBe('student')
-        ->and(Masterlist::where('id_number', '2026-00789')->exists())->toBeFalse();
+        ->and($claimedMasterlist->claimed_at)->not->toBeNull()
+        ->and($claimedMasterlist->registered_recipient_id)->toBe($recipient->id);
 });
 
 test('recipient registration rejects contact numbers longer than 11 digits', function () {
@@ -137,8 +140,8 @@ test('recipient registration rejects contact numbers longer than 11 digits', fun
         'contact_number' => '091712345678',
         'email' => $email,
         'email_code' => '123456',
-        'password' => 'password-123',
-        'password_confirmation' => 'password-123',
+        'password' => 'NewPassword123!',
+        'password_confirmation' => 'NewPassword123!',
     ])->assertUnprocessable()
         ->assertJsonValidationErrors('contact_number');
 });

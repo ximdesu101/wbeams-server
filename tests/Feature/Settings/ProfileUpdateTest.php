@@ -1,6 +1,13 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\Route;
+
+beforeEach(function () {
+    if (! Route::has('profile.edit')) {
+        $this->markTestSkipped('Web starter routes are disabled in this deployment.');
+    }
+});
 
 test('profile page is displayed', function () {
     $user = User::factory()->create();

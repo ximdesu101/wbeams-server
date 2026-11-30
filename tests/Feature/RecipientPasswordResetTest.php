@@ -34,12 +34,12 @@ test('recipient can reset password with a valid code and existing tokens are rev
     $this->postJson('/api/recipient/password/reset', [
         'email' => $recipient->email,
         'code' => '123456',
-        'password' => 'new-password-123',
-        'password_confirmation' => 'new-password-123',
+        'password' => 'NewPassword123!',
+        'password_confirmation' => 'NewPassword123!',
     ])->assertOk()
         ->assertJsonPath('message', 'Password reset successfully. You can now log in with your new password.');
 
-    expect(Hash::check('new-password-123', $recipient->fresh()->password))->toBeTrue()
+    expect(Hash::check('NewPassword123!', $recipient->fresh()->password))->toBeTrue()
         ->and($recipient->tokens()->count())->toBe(0)
         ->and(Cache::has('recipient-password-reset-otp:'.strtolower($recipient->email)))->toBeFalse();
 });
@@ -55,8 +55,8 @@ test('recipient password reset rejects an invalid code', function () {
     $this->postJson('/api/recipient/password/reset', [
         'email' => $recipient->email,
         'code' => '654321',
-        'password' => 'new-password-123',
-        'password_confirmation' => 'new-password-123',
+        'password' => 'NewPassword123!',
+        'password_confirmation' => 'NewPassword123!',
     ])->assertUnprocessable()
         ->assertJsonPath('message', 'The reset code is invalid or expired. Please request a new code.');
 

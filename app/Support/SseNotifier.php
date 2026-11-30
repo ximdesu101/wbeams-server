@@ -2,10 +2,15 @@
 
 namespace App\Support;
 
+use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Facades\Cache;
 
 class SseNotifier
 {
+    /**
+     * SSE channel timestamps are stored in cache. In multi-instance deployments,
+     * use a shared cache store (e.g. Redis/database) so all instances observe updates.
+     */
     public const CHANNELS = [
         'emergency-categories',
         'alert-types',
@@ -46,11 +51,18 @@ class SseNotifier
 
     public static function touch(string $channel): void
     {
-        Cache::put("sse:{$channel}:updated_at", now()->toISOString(), now()->addHour());
+        self::cache()->put("sse:{$channel}:updated_at", now()->toISOString(), now()->addHour());
     }
 
     public static function lastUpdated(string $channel): ?string
     {
-        return Cache::get("sse:{$channel}:updated_at");
+        return self::cache()->get("sse:{$channel}:updated_at");
+    }
+
+    private static function cache(): Repository
+    {
+        $store = config('sse.cache_store');
+
+        return $store ? Cache::store($store) : Cache::store();
     }
 }

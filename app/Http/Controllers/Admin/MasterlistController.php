@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreMasterlistRequest;
 use App\Http\Requests\Admin\UpdateMasterlistRequest;
-use App\Models\Admin\Masterlist;
 use App\Imports\MasterlistImport;
+use App\Models\Admin\Masterlist;
 use App\Support\SseNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,9 +28,9 @@ class MasterlistController extends Controller
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
-                $q->where('first_name', 'like', "%{$search}%")
-                    ->orWhere('last_name', 'like', "%{$search}%")
-                    ->orWhere('id_number', 'like', "%{$search}%");
+                $q->where('first_name', 'like', LikeSearch::wrap($search))
+                    ->orWhere('last_name', 'like', LikeSearch::wrap($search))
+                    ->orWhere('id_number', 'like', LikeSearch::wrap($search));
             });
         }
 
@@ -88,7 +88,7 @@ class MasterlistController extends Controller
             'file' => ['required', 'file', 'mimes:csv,txt,xlsx,xls'],
         ]);
 
-        $import = new MasterlistImport();
+        $import = new MasterlistImport;
         Excel::import($import, $request->file('file'));
 
         $failures = $import->failures()->map(function ($failure) {

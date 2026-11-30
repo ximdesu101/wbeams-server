@@ -23,14 +23,14 @@ class AlertController extends Controller
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('message', 'like', "%{$search}%")
+                $q->where('title', 'like', LikeSearch::wrap($search))
+                    ->orWhere('message', 'like', LikeSearch::wrap($search))
                     ->orWhereHas('operator', function ($oq) use ($search) {
-                        $oq->where('first_name', 'like', "%{$search}%")
-                            ->orWhere('last_name', 'like', "%{$search}%");
+                        $oq->where('first_name', 'like', LikeSearch::wrap($search))
+                            ->orWhere('last_name', 'like', LikeSearch::wrap($search));
                     })
                     ->orWhereHas('alertType', function ($tq) use ($search) {
-                        $tq->where('name', 'like', "%{$search}%");
+                        $tq->where('name', 'like', LikeSearch::wrap($search));
                     });
             });
         }
@@ -98,7 +98,7 @@ class AlertController extends Controller
 
     public function dispatchStats(): JsonResponse
     {
-        $channelKeys = ['email', 'web_push', 'sms'];
+        $channelKeys = ['email', 'sms'];
         $totals = array_fill_keys($channelKeys, 0);
         $acked = array_fill_keys($channelKeys, 0);
 
@@ -121,8 +121,7 @@ class AlertController extends Controller
             ->pluck('total', 'acknowledged_via');
 
         $acked['email'] = (int) ($ackCounts['email'] ?? 0);
-        $acked['web_push'] = (int) ($ackCounts['in-app'] ?? 0);
-        $acked['sms'] = 0;
+        $acked['sms'] = (int) ($ackCounts['sms'] ?? 0);
 
         $channels = [
             [
@@ -131,14 +130,6 @@ class AlertController extends Controller
                 'total' => $totals['email'],
                 'delivered' => $totals['email'],
                 'acked' => $acked['email'],
-                'queued' => 0,
-            ],
-            [
-                'key' => 'web_push',
-                'name' => 'In-app',
-                'total' => $totals['web_push'],
-                'delivered' => $totals['web_push'],
-                'acked' => $acked['web_push'],
                 'queued' => 0,
             ],
             [

@@ -9,6 +9,7 @@ use App\Support\SseNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 
 class ReportController extends Controller
 {
@@ -18,18 +19,25 @@ class ReportController extends Controller
             return null;
         }
 
-        return Storage::disk('public')->url($path);
+        $disk = Storage::disk('local')->exists($path) ? 'local' : 'public';
+
+        return URL::temporarySignedRoute('media.show', now()->addMinutes(60), [
+            'path' => $path,
+            'disk' => $disk,
+        ]);
     }
 
     public function index(Request $request): JsonResponse
     {
+        $perPage = min(max((int) $request->input('per_page', 50), 1), 200);
+
         $reports = Report::with([
             'recipient:id,first_name,last_name,role,email',
             'handledByOperator:id,first_name,last_name,operator_id',
         ])
             ->orderByDesc('created_at')
-            ->get()
-            ->map(function (Report $report) {
+            ->paginate($perPage)
+            ->through(function (Report $report) {
                 $operator = $report->handledByOperator;
 
                 return [
@@ -54,7 +62,7 @@ class ReportController extends Controller
                 ];
             });
 
-        return response()->json(['data' => $reports]);
+        return response()->json($reports);
     }
 
     public function updateStatus(Request $request, int $report): JsonResponse

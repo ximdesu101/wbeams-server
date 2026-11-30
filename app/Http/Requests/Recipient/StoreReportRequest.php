@@ -57,13 +57,15 @@ class StoreReportRequest extends FormRequest
                 'nullable',
                 'file',
                 'max:51200',
-                'mimetypes:video/mp4,video/webm,video/quicktime,video/x-matroska,application/octet-stream',
+                'mimetypes:video/mp4,video/webm,video/quicktime,video/x-matroska',
+                'mimes:mp4,webm,mov,mkv',
             ],
             'voice' => [
                 'nullable',
                 'file',
                 'max:10240',
-                'mimetypes:audio/webm,audio/ogg,audio/mpeg,audio/wav,audio/mp4,audio/x-wav,audio/wave,video/webm,application/octet-stream',
+                'mimetypes:audio/webm,audio/ogg,audio/mpeg,audio/wav,audio/mp4,audio/x-wav,audio/wave,video/webm',
+                'mimes:webm,ogg,mp3,wav,m4a,mp4',
             ],
         ];
     }

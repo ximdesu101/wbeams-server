@@ -33,14 +33,14 @@ class FeedbackController extends Controller
 
             if ($search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('comment', 'like', "%{$search}%")
+                    $q->where('comment', 'like', LikeSearch::wrap($search))
                         ->orWhereHas('recipient', function ($rq) use ($search) {
-                            $rq->where('first_name', 'like', "%{$search}%")
-                                ->orWhere('last_name', 'like', "%{$search}%")
-                                ->orWhere('email', 'like', "%{$search}%");
+                            $rq->where('first_name', 'like', LikeSearch::wrap($search))
+                                ->orWhere('last_name', 'like', LikeSearch::wrap($search))
+                                ->orWhere('email', 'like', LikeSearch::wrap($search));
                         })
                         ->orWhereHas('alert', function ($aq) use ($search) {
-                            $aq->where('title', 'like', "%{$search}%");
+                            $aq->where('title', 'like', LikeSearch::wrap($search));
                         });
                 });
             }
@@ -69,11 +69,11 @@ class FeedbackController extends Controller
 
             if ($search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('comment', 'like', "%{$search}%")
+                    $q->where('comment', 'like', LikeSearch::wrap($search))
                         ->orWhereHas('recipient', function ($rq) use ($search) {
-                            $rq->where('first_name', 'like', "%{$search}%")
-                                ->orWhere('last_name', 'like', "%{$search}%")
-                                ->orWhere('email', 'like', "%{$search}%");
+                            $rq->where('first_name', 'like', LikeSearch::wrap($search))
+                                ->orWhere('last_name', 'like', LikeSearch::wrap($search))
+                                ->orWhere('email', 'like', LikeSearch::wrap($search));
                         });
                 });
             }
@@ -101,11 +101,11 @@ class FeedbackController extends Controller
 
             if ($search) {
                 $query->where(function ($q) use ($search) {
-                    $q->where('comment', 'like', "%{$search}%")
+                    $q->where('comment', 'like', LikeSearch::wrap($search))
                         ->orWhereHas('recipient', function ($rq) use ($search) {
-                            $rq->where('first_name', 'like', "%{$search}%")
-                                ->orWhere('last_name', 'like', "%{$search}%")
-                                ->orWhere('email', 'like', "%{$search}%");
+                            $rq->where('first_name', 'like', LikeSearch::wrap($search))
+                                ->orWhere('last_name', 'like', LikeSearch::wrap($search))
+                                ->orWhere('email', 'like', LikeSearch::wrap($search));
                         });
                 });
             }

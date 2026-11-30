@@ -4,11 +4,8 @@ namespace App\Http\Controllers\Operator;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Operator\StoreAlertRequest;
-use App\Jobs\SendAlertEmailNotifications;
-use App\Jobs\SendAlertSmsNotifications;
-use App\Models\NotificationLog;
+use App\Jobs\DispatchAlertNotifications;
 use App\Models\Operator\Alert;
-use App\Models\Recipient\Recipient;
 use App\Services\UserLogService;
 use App\Support\SseNotifier;
 use Illuminate\Http\JsonResponse;
@@ -36,11 +33,11 @@ class AlertController extends Controller
         if ($request->filled('search')) {
             $search = trim((string) $request->input('search'));
             $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('message', 'like', "%{$search}%")
-                    ->orWhere('severity', 'like', "%{$search}%")
+                $q->where('title', 'like', LikeSearch::wrap($search))
+                    ->orWhere('message', 'like', LikeSearch::wrap($search))
+                    ->orWhere('severity', 'like', LikeSearch::wrap($search))
                     ->orWhereHas('alertType', function ($tq) use ($search) {
-                        $tq->where('name', 'like', "%{$search}%");
+                        $tq->where('name', 'like', LikeSearch::wrap($search));
                     });
             });
         }
@@ -93,30 +90,9 @@ class AlertController extends Controller
                 'sent_at' => now(),
             ]);
 
-            if (in_array('email', $alert->channels, true) || in_array('sms', $alert->channels, true)) {
-                $recipients = Recipient::whereIn('role', $alert->target_roles)->get();
-
-                foreach ($recipients as $recipient) {
-                    if (in_array('email', $alert->channels, true)) {
-                        $delivery = NotificationLog::create([
-                            'alert_id' => $alert->id,
-                            'recipient_id' => $recipient->id,
-                            'channel' => 'email',
-                        ]);
-
-                        SendAlertEmailNotifications::dispatch($delivery->id)->afterCommit();
-                    }
-
-                    if (in_array('sms', $alert->channels, true)) {
-                        $delivery = NotificationLog::create([
-                            'alert_id' => $alert->id,
-                            'recipient_id' => $recipient->id,
-                            'channel' => 'sms',
-                        ]);
-
-                        SendAlertSmsNotifications::dispatch($delivery->id)->afterCommit();
-                    }
-                }
+            $channels = array_values(array_intersect($alert->channels ?? [], ['email', 'sms']));
+            if ($channels !== []) {
+                DispatchAlertNotifications::dispatch($alert->id)->afterCommit();
             }
 
             return $alert;
