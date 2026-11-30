@@ -18,7 +18,7 @@ FROM php:8.3-cli-bookworm AS assets
 WORKDIR /app
 
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
-RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pcre pdo pdo_mysql redis session tokenizer xml zip bcmath intl
+RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pcre pdo pdo_mysql pdo_sqlite redis session tokenizer xml zip bcmath intl
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git unzip curl ca-certificates gnupg \
@@ -36,7 +36,7 @@ COPY . .
 RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
     && cp .env.example .env \
     && php artisan key:generate --force --ansi \
-    && php artisan package:discover --ansi \
+    && APP_ENV=production DB_CONNECTION=sqlite DB_DATABASE=:memory: SESSION_DRIVER=array CACHE_STORE=array QUEUE_CONNECTION=sync BROADCAST_CONNECTION=log MAIL_MAILER=log php artisan package:discover --ansi \
     && npm run build \
     && rm -f .env
 
