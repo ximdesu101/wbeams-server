@@ -17,6 +17,20 @@ RUN composer install \
 FROM php:8.3-cli-bookworm AS assets
 WORKDIR /app
 
+# Build-safe defaults for any artisan command spawned during build (package:discover, Wayfinder, etc.)
+ENV APP_ENV=production \
+    APP_DEBUG=false \
+    DB_CONNECTION=sqlite \
+    DB_DATABASE=:memory: \
+    SESSION_DRIVER=array \
+    CACHE_STORE=array \
+    QUEUE_CONNECTION=sync \
+    BROADCAST_CONNECTION=log \
+    MAIL_MAILER=log \
+    LOG_CHANNEL=stack \
+    LOG_STACK=single \
+    LOG_LEVEL=warning
+
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
 RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pcre pdo pdo_mysql pdo_sqlite redis session tokenizer xml zip bcmath intl
 
@@ -32,11 +46,12 @@ RUN npm ci
 COPY --from=vendor /app/vendor ./vendor
 COPY . .
 
-# Minimal env for artisan/package discovery during Vite build
+# Minimal .env for artisan during Vite/Wayfinder build; DB defaults are also set via ENV above.
 RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs \
     && cp .env.example .env \
+    && php -r '$p=".env"; $e=file_get_contents($p); foreach(["DB_CONNECTION"=>"sqlite","DB_DATABASE"=>":memory:","SESSION_DRIVER"=>"array","CACHE_STORE"=>"array","QUEUE_CONNECTION"=>"sync","BROADCAST_CONNECTION"=>"log","MAIL_MAILER"=>"log"] as $k=>$v){ $e=preg_replace("/^".preg_quote($k,"/")."=.*/m", $k."=".$v, $e, -1, $c); if(!$c){ $e.=PHP_EOL.$k."=".$v; } } file_put_contents($p,$e);' \
     && php artisan key:generate --force --ansi \
-    && APP_ENV=production DB_CONNECTION=sqlite DB_DATABASE=:memory: SESSION_DRIVER=array CACHE_STORE=array QUEUE_CONNECTION=sync BROADCAST_CONNECTION=log MAIL_MAILER=log php artisan package:discover --ansi \
+    && php artisan package:discover --ansi \
     && npm run build \
     && rm -f .env
 
