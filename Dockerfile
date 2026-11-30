@@ -14,7 +14,7 @@ RUN composer install \
     --ignore-platform-reqs
 
 # --- Frontend build (needs PHP + vendor for Wayfinder/Vite plugins) ---
-FROM php:8.3-cli-bookworm-slim AS assets
+FROM php:8.3-cli-bookworm AS assets
 WORKDIR /app
 
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
@@ -41,7 +41,7 @@ RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sess
     && rm -f .env
 
 # --- Production runtime ---
-FROM php:8.3-cli-bookworm-slim AS runtime
+FROM php:8.3-cli-bookworm AS runtime
 WORKDIR /app
 
 ENV APP_ENV=production \
