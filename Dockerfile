@@ -56,7 +56,7 @@ RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sess
     && rm -f .env
 
 # --- Production runtime ---
-FROM php:8.3-cli-bookworm AS runtime
+FROM php:8.3-fpm-bookworm AS runtime
 WORKDIR /app
 
 ENV APP_ENV=production \
@@ -66,25 +66,31 @@ ENV APP_ENV=production \
     PORT=8080
 
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
-RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pcre pdo pdo_mysql redis session tokenizer xml zip bcmath intl pcntl
+RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pcre pdo pdo_mysql redis session tokenizer xml zip bcmath intl pcntl opcache
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install -y --no-install-recommends curl ca-certificates nginx gettext-base \
+    && rm -rf /var/lib/apt/lists/* \
+    && printf '[www]\nclear_env = no\n' > /usr/local/etc/php-fpm.d/zz-env.conf
 
 COPY --from=vendor /app/vendor ./vendor
 COPY --from=assets /app/public/build ./public/build
 COPY . .
+
+COPY docker/nginx.conf /etc/nginx/nginx.conf.template
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 RUN mkdir -p storage/framework/cache/data \
     storage/framework/sessions \
     storage/framework/views \
     storage/logs \
     bootstrap/cache \
-    && chmod -R ug+rwX storage bootstrap/cache
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R ug+rwX storage bootstrap/cache \
+    && chmod +x /usr/local/bin/entrypoint.sh
 
 EXPOSE 8080
 
 # Default web command. For queue worker, override in Railway service start command:
 # php artisan queue:work --tries=3 --timeout=90 --sleep=3 --max-time=3600
-CMD ["sh", "-c", "php artisan package:discover --ansi && php artisan config:cache && php artisan route:cache && php artisan view:cache && php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=${PORT:-8080}"]
+CMD ["/usr/local/bin/entrypoint.sh"]
