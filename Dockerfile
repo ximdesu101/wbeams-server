@@ -15,7 +15,7 @@ RUN composer install \
     --ignore-platform-reqs
 
 # --- Frontend build (needs PHP + vendor for Wayfinder/Vite plugins) ---
-FROM php:8.3-cli-bookworm AS assets
+FROM php:8.4-cli-bookworm AS assets
 WORKDIR /app
 
 # Build-safe defaults for any artisan command spawned during build (package:discover, Wayfinder, etc.)
@@ -52,12 +52,12 @@ RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sess
     && cp .env.example .env \
     && php -r '$p=".env"; $e=file_get_contents($p); foreach(["DB_CONNECTION"=>"sqlite","DB_DATABASE"=>":memory:","SESSION_DRIVER"=>"array","CACHE_STORE"=>"array","QUEUE_CONNECTION"=>"sync","BROADCAST_CONNECTION"=>"log","MAIL_MAILER"=>"log"] as $k=>$v){ $e=preg_replace("/^".preg_quote($k,"/")."=.*/m", $k."=".$v, $e, -1, $c); if(!$c){ $e.=PHP_EOL.$k."=".$v; } } file_put_contents($p,$e);' \
     && php artisan key:generate --force --ansi \
-    && php artisan package:discover --ansi \
+    && php -d display_errors=1 artisan package:discover --ansi \
     && npm run build \
     && rm -f .env
 
 # --- Production runtime ---
-FROM php:8.3-fpm-bookworm AS runtime
+FROM php:8.4-fpm-bookworm AS runtime
 WORKDIR /app
 
 ENV APP_ENV=production \
