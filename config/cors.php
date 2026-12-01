@@ -37,7 +37,7 @@ return [
 
     'exposed_headers' => [],
 
-    'max_age' => 0,
+    'max_age' => 86400,
 
     // WBEAMS SPAs authenticate with Bearer tokens, not Sanctum cookies.
     'supports_credentials' => false,

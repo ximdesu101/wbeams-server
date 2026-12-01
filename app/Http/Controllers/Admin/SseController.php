@@ -134,7 +134,7 @@ class SseController extends Controller
 
                     // Recycle connections regularly to reduce long-held PHP workers.
                     // Clients should auto-reconnect; full realtime scaling may require a dedicated SSE/WS service.
-                    $maxSeconds = max(30, (int) config('sse.max_seconds', 120));
+                    $maxSeconds = min(300, max(30, (int) config('sse.max_seconds', 60)));
                     if ($secondsElapsed >= $maxSeconds) {
                         break;
                     }

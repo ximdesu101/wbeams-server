@@ -71,7 +71,7 @@ RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pc
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates nginx gettext-base \
     && rm -rf /var/lib/apt/lists/* \
-    && printf '[www]\nclear_env = no\n' > /usr/local/etc/php-fpm.d/zz-env.conf
+    && printf '[www]\nclear_env = no\npm = dynamic\npm.max_children = 20\npm.start_servers = 5\npm.min_spare_servers = 3\npm.max_spare_servers = 10\npm.max_requests = 500\n' > /usr/local/etc/php-fpm.d/zz-env.conf
 
 COPY --from=vendor /app/vendor ./vendor
 COPY --from=assets /app/public/build ./public/build
