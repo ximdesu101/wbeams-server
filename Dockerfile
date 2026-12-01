@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1
+# force-rebuild: 2
 
 # --- Composer dependencies ---
 FROM composer:2 AS vendor
