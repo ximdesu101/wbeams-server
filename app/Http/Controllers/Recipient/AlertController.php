@@ -26,30 +26,35 @@ class AlertController extends Controller
         /** @var Recipient $recipient */
         $recipient = $request->user();
 
-        $reads = AlertRecipientRead::where('recipient_id', $recipient->id)
-            ->get(['alert_id', 'acknowledged_via'])
-            ->keyBy('alert_id');
-
         $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
 
-        $alerts = $this->visibleAlerts($recipient)
+        // Paginate first, then fetch only the reads for this page's alerts.
+        $paginator = $this->visibleAlerts($recipient)
             ->with([
                 'alertType:id,name,icon,color',
                 'operator:id,first_name,last_name',
             ])
             ->orderByDesc('sent_at')
-            ->paginate($perPage)
-            ->through(function ($alert) use ($reads) {
-                $read = $reads->get($alert->id);
-                $alert->is_read = $read !== null;
-                $alert->acknowledged_via = $alert->status === 'resolved'
-                    ? 'Resolved'
-                    : $read?->acknowledged_via;
+            ->paginate($perPage);
 
-                return $alert;
-            });
+        $pageAlertIds = $paginator->pluck('id');
 
-        return response()->json($alerts);
+        $reads = AlertRecipientRead::where('recipient_id', $recipient->id)
+            ->whereIn('alert_id', $pageAlertIds)
+            ->get(['alert_id', 'acknowledged_via'])
+            ->keyBy('alert_id');
+
+        $paginator->through(function ($alert) use ($reads) {
+            $read = $reads->get($alert->id);
+            $alert->is_read = $read !== null;
+            $alert->acknowledged_via = $alert->status === 'resolved'
+                ? 'Resolved'
+                : $read?->acknowledged_via;
+
+            return $alert;
+        });
+
+        return response()->json($paginator);
     }
 
     // ============================================================

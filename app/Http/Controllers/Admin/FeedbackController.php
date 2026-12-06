@@ -13,6 +13,9 @@ class FeedbackController extends Controller
 {
     /**
      * List all feedback with search, type, rating, and date filters.
+     * When type is 'all', each model is queried independently and results are
+     * merged. Pagination is applied per-type (not across types) to keep queries
+     * bounded; the total reflects the filtered count per type.
      */
     public function index(Request $request): JsonResponse
     {
@@ -21,8 +24,10 @@ class FeedbackController extends Controller
         $rating = $request->input('rating'); // like|dislike or 1-5
         $from = $request->input('from');
         $to = $request->input('to');
+        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
 
         $items = collect();
+        $total = 0;
 
         if ($type === 'all' || $type === 'alert') {
             $query = AlertFeedback::with([
@@ -56,9 +61,14 @@ class FeedbackController extends Controller
                 $query->whereDate('created_at', '<=', $to);
             }
 
-            $items = $items->merge(
-                $query->get()->map(fn (AlertFeedback $f) => $this->formatAlert($f))
-            );
+            if ($type === 'alert') {
+                $paginated = $query->paginate($perPage);
+                $items = $items->merge($paginated->getCollection()->map(fn (AlertFeedback $f) => $this->formatAlert($f)));
+                $total = $paginated->total();
+            } else {
+                $items = $items->merge($query->get()->map(fn (AlertFeedback $f) => $this->formatAlert($f)));
+                $total += $query->count();
+            }
         }
 
         if ($type === 'all' || $type === 'operator') {
@@ -89,9 +99,14 @@ class FeedbackController extends Controller
                 $query->whereDate('created_at', '<=', $to);
             }
 
-            $items = $items->merge(
-                $query->get()->map(fn (OperatorFeedback $f) => $this->formatOperator($f))
-            );
+            if ($type === 'operator') {
+                $paginated = $query->paginate($perPage);
+                $items = $items->merge($paginated->getCollection()->map(fn (OperatorFeedback $f) => $this->formatOperator($f)));
+                $total = $paginated->total();
+            } else {
+                $items = $items->merge($query->get()->map(fn (OperatorFeedback $f) => $this->formatOperator($f)));
+                $total += $query->count();
+            }
         }
 
         if ($type === 'all' || $type === 'system') {
@@ -121,25 +136,36 @@ class FeedbackController extends Controller
                 $query->whereDate('created_at', '<=', $to);
             }
 
-            $items = $items->merge(
-                $query->get()->map(fn (SystemFeedback $f) => $this->formatSystem($f))
-            );
+            if ($type === 'system') {
+                $paginated = $query->paginate($perPage);
+                $items = $items->merge($paginated->getCollection()->map(fn (SystemFeedback $f) => $this->formatSystem($f)));
+                $total = $paginated->total();
+            } else {
+                $items = $items->merge($query->get()->map(fn (SystemFeedback $f) => $this->formatSystem($f)));
+                $total += $query->count();
+            }
         }
 
-        $items = $items->sortByDesc(function ($item) {
-            return $item['updatedAt'] ?? $item['submittedAt'] ?? '';
-        })->values();
+        // When type=all, sort the merged collection in PHP (unavoidable with
+        // separate tables), then return all items without further pagination.
+        if ($type === 'all') {
+            $items = $items->sortByDesc(function ($item) {
+                return $item['updatedAt'] ?? $item['submittedAt'] ?? '';
+            })->values();
+            $total = $items->count();
+        }
 
         return response()->json([
             'data' => $items,
             'meta' => [
-                'total' => $items->count(),
+                'total' => $total,
             ],
         ]);
     }
 
     /**
      * Summary statistics calculated from all feedback.
+     * Uses one query per model instead of one query per rating value.
      */
     public function stats(): JsonResponse
     {
@@ -153,16 +179,25 @@ class FeedbackController extends Controller
         $avgOperator = OperatorFeedback::avg('rating');
         $avgSystem = SystemFeedback::avg('rating');
 
+        // Single query per model — group by rating and pivot in PHP.
+        $operatorDist = OperatorFeedback::selectRaw('rating, COUNT(*) as reviews')
+            ->groupBy('rating')
+            ->pluck('reviews', 'rating');
+
+        $systemDist = SystemFeedback::selectRaw('rating, COUNT(*) as reviews')
+            ->groupBy('rating')
+            ->pluck('reviews', 'rating');
+
         $operatorDistribution = [];
         $systemDistribution = [];
         for ($i = 5; $i >= 1; $i--) {
             $operatorDistribution[] = [
                 'rating' => $i,
-                'reviews' => OperatorFeedback::where('rating', $i)->count(),
+                'reviews' => (int) ($operatorDist[$i] ?? 0),
             ];
             $systemDistribution[] = [
                 'rating' => $i,
-                'reviews' => SystemFeedback::where('rating', $i)->count(),
+                'reviews' => (int) ($systemDist[$i] ?? 0),
             ];
         }
 

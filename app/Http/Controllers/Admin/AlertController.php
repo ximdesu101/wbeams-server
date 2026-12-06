@@ -98,46 +98,34 @@ class AlertController extends Controller
 
     public function dispatchStats(): JsonResponse
     {
-        $channelKeys = ['email', 'sms'];
-        $totals = array_fill_keys($channelKeys, 0);
-        $acked = array_fill_keys($channelKeys, 0);
-
-        // Efficient channel counts (still scans channels JSON, but only the one column)
-        // If this becomes slow later, normalize channels into a pivot table.
-        $alerts = Alert::query()->get(['channels']);
-
-        foreach ($alerts as $alert) {
-            $channels = $alert->channels ?? [];
-            foreach ($channels as $channel) {
-                if (isset($totals[$channel])) {
-                    $totals[$channel]++;
-                }
-            }
-        }
+        // Count how many alerts included each channel using DB-side JSON search
+        // rather than loading all rows into PHP memory.
+        $emailTotal = Alert::whereJsonContains('channels', 'email')->count();
+        $smsTotal = Alert::whereJsonContains('channels', 'sms')->count();
 
         $ackCounts = AlertRecipientRead::query()
             ->selectRaw('acknowledged_via, COUNT(*) as total')
             ->groupBy('acknowledged_via')
             ->pluck('total', 'acknowledged_via');
 
-        $acked['email'] = (int) ($ackCounts['email'] ?? 0);
-        $acked['sms'] = (int) ($ackCounts['sms'] ?? 0);
+        $emailAcked = (int) ($ackCounts['email'] ?? 0);
+        $smsAcked = (int) ($ackCounts['sms'] ?? 0);
 
         $channels = [
             [
                 'key' => 'email',
                 'name' => 'Email',
-                'total' => $totals['email'],
-                'delivered' => $totals['email'],
-                'acked' => $acked['email'],
+                'total' => $emailTotal,
+                'delivered' => $emailTotal,
+                'acked' => $emailAcked,
                 'queued' => 0,
             ],
             [
                 'key' => 'sms',
                 'name' => 'SMS',
-                'total' => $totals['sms'],
-                'delivered' => $totals['sms'],
-                'acked' => $acked['sms'],
+                'total' => $smsTotal,
+                'delivered' => $smsTotal,
+                'acked' => $smsAcked,
                 'queued' => 0,
             ],
         ];
@@ -145,8 +133,8 @@ class AlertController extends Controller
         return response()->json([
             'data' => [
                 'channels' => $channels,
-                'total_messages' => array_sum($totals),
-                'total_acked' => array_sum($acked),
+                'total_messages' => $emailTotal + $smsTotal,
+                'total_acked' => $emailAcked + $smsAcked,
             ],
         ]);
     }

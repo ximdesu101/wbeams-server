@@ -49,20 +49,25 @@ class AnalyticsController extends Controller
             'email' => 0,
         ])->values()->all();
 
-        $alerts = Alert::query()
-            ->whereYear('sent_at', $year)
-            ->get(['channels', 'sent_at']);
+        // Use DB-side JSON contains to count per channel per month instead of
+        // loading every alert row into PHP.
+        $channelMap = [
+            'web_push' => 'inApp',
+            'sms' => 'sms',
+            'email' => 'email',
+        ];
 
-        foreach ($alerts as $alert) {
-            $monthIndex = (int) Carbon::parse($alert->sent_at)->format('n') - 1;
-            foreach ($alert->channels ?? [] as $channel) {
-                if ($channel === 'web_push') {
-                    $months[$monthIndex]['inApp']++;
-                } elseif ($channel === 'sms') {
-                    $months[$monthIndex]['sms']++;
-                } elseif ($channel === 'email') {
-                    $months[$monthIndex]['email']++;
-                }
+        foreach ($channelMap as $channelValue => $key) {
+            $rows = DB::table('alerts')
+                ->selectRaw('MONTH(sent_at) as month, COUNT(*) as total')
+                ->whereYear('sent_at', $year)
+                ->whereJsonContains('channels', $channelValue)
+                ->groupByRaw('MONTH(sent_at)')
+                ->get();
+
+            foreach ($rows as $row) {
+                $index = (int) $row->month - 1;
+                $months[$index][$key] = (int) $row->total;
             }
         }
 
@@ -168,25 +173,28 @@ class AnalyticsController extends Controller
             ];
         }
 
-        $deliveries = NotificationLog::query()
+        // Group by month and status at the DB level instead of loading all rows.
+        $rows = NotificationLog::query()
             ->where('channel', $channel)
             ->whereYear('created_at', now()->year)
-            ->get(['status', 'created_at']);
+            ->selectRaw('MONTH(created_at) as month, status, COUNT(*) as total')
+            ->groupByRaw('MONTH(created_at), status')
+            ->get();
 
-        foreach ($deliveries as $delivery) {
-            $monthIndex = (int) Carbon::parse($delivery->created_at)->format('n') - 1;
+        foreach ($rows as $row) {
+            $index = (int) $row->month - 1;
 
-            if (in_array($delivery->status, [
+            if (in_array($row->status, [
                 NotificationLog::STATUS_SENT,
                 NotificationLog::STATUS_DELIVERED,
             ], true)) {
-                $months[$monthIndex]['sent']++;
+                $months[$index]['sent'] += (int) $row->total;
             }
 
-            if ($delivery->status === NotificationLog::STATUS_DELIVERED) {
-                $months[$monthIndex]['delivered']++;
-            } elseif ($delivery->status === NotificationLog::STATUS_FAILED) {
-                $months[$monthIndex]['failed']++;
+            if ($row->status === NotificationLog::STATUS_DELIVERED) {
+                $months[$index]['delivered'] += (int) $row->total;
+            } elseif ($row->status === NotificationLog::STATUS_FAILED) {
+                $months[$index]['failed'] += (int) $row->total;
             }
         }
 
@@ -768,29 +776,34 @@ class AnalyticsController extends Controller
 
     private function calculatePeakConcurrentAlerts(): int
     {
-        $alerts = Alert::query()
+        // Build a union of +1 events (sent_at) and -1 events (resolved_at or NOW())
+        // entirely in SQL, then walk the ordered events to find the maximum
+        // simultaneous count — without loading every alert row into PHP.
+        $sent = DB::table('alerts')
             ->where('status', '!=', 'cancelled')
-            ->get(['sent_at', 'resolved_at']);
+            ->selectRaw('sent_at as event_time, 1 as delta');
 
-        if ($alerts->isEmpty()) {
+        $resolved = DB::table('alerts')
+            ->where('status', '!=', 'cancelled')
+            ->selectRaw('COALESCE(resolved_at, NOW()) as event_time, -1 as delta');
+
+        $events = DB::table(
+            DB::raw('('.$sent->toSql().' UNION ALL '.$resolved->toSql().') as events')
+        )
+            ->mergeBindings($sent)
+            ->mergeBindings($resolved)
+            ->orderBy('event_time')
+            ->orderBy('delta')
+            ->get(['event_time', 'delta']);
+
+        if ($events->isEmpty()) {
             return 0;
         }
 
-        $events = [];
-        foreach ($alerts as $alert) {
-            $events[] = [Carbon::parse($alert->sent_at)->timestamp, 1];
-            $endTs = $alert->resolved_at
-                ? Carbon::parse($alert->resolved_at)->timestamp
-                : now()->timestamp;
-            $events[] = [$endTs, -1];
-        }
-
-        usort($events, fn ($a, $b) => $a[0] <=> $b[0] ?: $a[1] <=> $b[1]);
-
         $peak = 0;
         $current = 0;
-        foreach ($events as [$ts, $delta]) {
-            $current += $delta;
+        foreach ($events as $event) {
+            $current += (int) $event->delta;
             $peak = max($peak, $current);
         }
 

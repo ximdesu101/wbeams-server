@@ -37,13 +37,15 @@ class RecipientController extends Controller
 
         $recipients = $query->latest()->paginate(20);
 
-        $roleCounts = Recipient::selectRaw('role, count(*) as count')
-            ->groupBy('role')
-            ->pluck('count', 'role');
+        // Single aggregate query instead of one per role/status.
+        $counts = Recipient::selectRaw('role, status, count(*) as count')
+            ->groupBy('role', 'status')
+            ->get();
 
-        $statusCounts = Recipient::selectRaw('status, count(*) as count')
-            ->groupBy('status')
-            ->pluck('count', 'status');
+        $totalRegistered = $counts->sum('count');
+
+        $roleCounts = $counts->groupBy('role')->map(fn ($rows) => $rows->sum('count'));
+        $statusCounts = $counts->groupBy('status')->map(fn ($rows) => $rows->sum('count'));
 
         return response()->json([
             'data' => $recipients->items(),
@@ -51,11 +53,11 @@ class RecipientController extends Controller
                 'current_page' => $recipients->currentPage(),
                 'last_page' => $recipients->lastPage(),
                 'total' => $recipients->total(),
-                'total_registered' => Recipient::count(),
+                'total_registered' => (int) $totalRegistered,
                 'role_counts' => [
-                    'student' => $roleCounts->get('student', 0),
-                    'faculty' => $roleCounts->get('faculty', 0),
-                    'staff' => $roleCounts->get('staff', 0),
+                    'student' => (int) $roleCounts->get('student', 0),
+                    'faculty' => (int) $roleCounts->get('faculty', 0),
+                    'staff' => (int) $roleCounts->get('staff', 0),
                 ],
                 'status_counts' => [
                     'active' => (int) $statusCounts->get('active', 0),

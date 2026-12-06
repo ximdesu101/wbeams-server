@@ -105,15 +105,24 @@ class ReportController extends Controller
      * recipient email addresses and internal foreign keys are intentionally
      * omitted so analytics data carries no unnecessary personal information.
      * Timestamps are ISO-8601 (UTC) so the browser can localise them.
+     *
+     * Accepts an optional ?days=N parameter (7, 14, 30, 90, 365; default 30)
+     * so callers can limit the window rather than fetching all history.
      */
-    public function analytics(): JsonResponse
+    public function analytics(Request $request): JsonResponse
     {
+        $days = (int) $request->input('days', 30);
+        if (! in_array($days, [7, 14, 30, 90, 365], true)) {
+            $days = 30;
+        }
+
         $reports = Report::with([
             'recipient:id,first_name,last_name,role',
             'handledByOperator:id,first_name,last_name',
         ])
+            ->where('created_at', '>=', now()->subDays($days)->startOfDay())
             ->orderByDesc('created_at')
-            ->get()
+            ->get(['id', 'title', 'location', 'urgency', 'status', 'created_at', 'status_updated_at', 'recipient_id', 'handled_by_operator_id'])
             ->map(function (Report $report) {
                 $recipient = $report->recipient;
                 $operator = $report->handledByOperator;

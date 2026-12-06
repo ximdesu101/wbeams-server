@@ -36,6 +36,7 @@ class MasterlistController extends Controller
 
         $masterlists = $query->latest()->paginate(20);
 
+        // Single query instead of one per role.
         $roleCounts = Masterlist::selectRaw('role, count(*) as count')
             ->groupBy('role')
             ->pluck('count', 'role');
@@ -47,9 +48,9 @@ class MasterlistController extends Controller
                 'last_page' => $masterlists->lastPage(),
                 'total' => $masterlists->total(),
                 'role_counts' => [
-                    'student' => $roleCounts->get('student', 0),
-                    'faculty' => $roleCounts->get('faculty', 0),
-                    'staff' => $roleCounts->get('staff', 0),
+                    'student' => (int) $roleCounts->get('student', 0),
+                    'faculty' => (int) $roleCounts->get('faculty', 0),
+                    'staff' => (int) $roleCounts->get('staff', 0),
                 ],
             ],
         ]);

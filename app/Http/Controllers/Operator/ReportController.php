@@ -31,12 +31,23 @@ class ReportController extends Controller
     {
         $perPage = min(max((int) $request->input('per_page', 50), 1), 200);
 
-        $reports = Report::with([
+        $query = Report::with([
             'recipient:id,first_name,last_name,role,email',
             'handledByOperator:id,first_name,last_name,operator_id',
-        ])
-            ->orderByDesc('created_at')
-            ->paginate($perPage)
+        ])->orderByDesc('created_at');
+
+        // Allow callers to filter by one or more comma-separated statuses,
+        // e.g. ?status=pending,acknowledged (map view only needs active ones)
+        if ($request->filled('status')) {
+            $statuses = array_filter(array_map('trim', explode(',', (string) $request->input('status'))));
+            $allowed = ['pending', 'acknowledged', 'resolved', 'rejected'];
+            $statuses = array_values(array_intersect($statuses, $allowed));
+            if ($statuses !== []) {
+                $query->whereIn('status', $statuses);
+            }
+        }
+
+        $reports = $query->paginate($perPage)
             ->through(function (Report $report) {
                 $operator = $report->handledByOperator;
 
