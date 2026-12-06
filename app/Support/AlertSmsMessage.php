@@ -13,8 +13,7 @@ class AlertSmsMessage
         $greeting = "Hello {$recipient->first_name},";
         $header = "[{$severity}] Emergency Alert: {$alert->title}";
         $body = trim($alert->message);
-        $footer = "Acknowledge: {$acknowledgeUrl}";
 
-        return implode("\n\n", array_filter([$greeting, $header, $body, $footer]));
+        return implode("\n\n", array_filter([$greeting, $header, $body]));
     }
 }

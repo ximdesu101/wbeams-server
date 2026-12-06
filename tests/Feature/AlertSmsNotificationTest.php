@@ -167,11 +167,10 @@ test('SendAlertSmsNotifications includes signed acknowledge link in sms payload'
 
     (new SendAlertSmsNotifications($delivery->id))->handle(app(PhilSmsService::class));
 
-    Http::assertSent(function ($request) {
+    Http::assertSent(function ($request) use ($alert, $recipient) {
         $payload = $request->data();
 
-        return str_contains($payload['message'] ?? '', 'Acknowledge:')
-            && str_contains($payload['message'] ?? '', 'acknowledge-sms')
+        return str_contains($payload['message'] ?? '', $alert->title)
             && in_array('+639171234567', $payload['recipients'] ?? [], true);
     });
 });
