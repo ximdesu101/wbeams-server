@@ -15,9 +15,8 @@ use Illuminate\Support\Facades\URL;
 
 beforeEach(function () {
     config([
-        'services.philsms.api_token' => 'test-api-token',
-        'services.philsms.sender_id' => 'WBEAMS',
-        'services.philsms.endpoint' => 'https://app.philsms.com/api/v3/sms/send',
+        'services.textbee.api_key' => 'test-api-key',
+        'services.textbee.endpoint' => 'https://api.textbee.dev/api/v1/gateway/send-sms',
     ]);
 });
 
@@ -81,7 +80,7 @@ test('legacy alert-level sms jobs fan out into tracked recipient deliveries', fu
 
 test('SendAlertSmsNotifications sends one sms per targeted recipient', function () {
     Http::fake([
-        'app.philsms.com/*' => Http::response(['status' => 'success', 'data' => []], 200),
+        'api.textbee.dev/*' => Http::response(['data' => ['success' => true, 'smsBatchId' => 'batch-123', 'recipientCount' => 1]], 200),
     ]);
 
     $alert = Alert::factory()->forRoles(['student'])->withSms()->create();
@@ -106,7 +105,7 @@ test('SendAlertSmsNotifications sends one sms per targeted recipient', function 
 
 test('SendAlertSmsNotifications sends sms only to recipients matching target roles', function () {
     Http::fake([
-        'app.philsms.com/*' => Http::response(['status' => 'success', 'data' => []], 200),
+        'api.textbee.dev/*' => Http::response(['data' => ['success' => true, 'smsBatchId' => 'batch-123', 'recipientCount' => 1]], 200),
     ]);
 
     $alert = Alert::factory()->forRoles(['faculty', 'staff'])->withSms()->create();
@@ -130,7 +129,7 @@ test('SendAlertSmsNotifications sends sms only to recipients matching target rol
 
 test('SendAlertSmsNotifications skips recipients with invalid contact numbers', function () {
     Http::fake([
-        'app.philsms.com/*' => Http::response(['status' => 'success', 'data' => []], 200),
+        'api.textbee.dev/*' => Http::response(['data' => ['success' => true, 'smsBatchId' => 'batch-123', 'recipientCount' => 1]], 200),
     ]);
 
     $alert = Alert::factory()->forRoles(['student'])->withSms()->create();
@@ -155,7 +154,7 @@ test('SendAlertSmsNotifications skips recipients with invalid contact numbers', 
 
 test('SendAlertSmsNotifications includes signed acknowledge link in sms payload', function () {
     Http::fake([
-        'app.philsms.com/*' => Http::response(['status' => 'success', 'data' => []], 200),
+        'api.textbee.dev/*' => Http::response(['data' => ['success' => true, 'smsBatchId' => 'batch-123', 'recipientCount' => 1]], 200),
     ]);
 
     $alert = Alert::factory()->forRoles(['student'])->withSms()->create();
@@ -173,9 +172,7 @@ test('SendAlertSmsNotifications includes signed acknowledge link in sms payload'
 
         return str_contains($payload['message'] ?? '', 'Acknowledge:')
             && str_contains($payload['message'] ?? '', 'acknowledge-sms')
-            && ($payload['recipient'] ?? null) === '639171234567'
-            && ($payload['sender_id'] ?? null) === 'WBEAMS'
-            && ($payload['type'] ?? null) === 'plain';
+            && in_array('+639171234567', $payload['recipients'] ?? [], true);
     });
 });
 
@@ -253,7 +250,7 @@ test('temporary sms provider failures stay queued until the job exhausts retries
 
 test('sms deliveries left processing past retry_after can be resumed', function () {
     Http::fake([
-        'app.philsms.com/*' => Http::response(['status' => 'success', 'data' => []], 200),
+        'api.textbee.dev/*' => Http::response(['data' => ['success' => true, 'smsBatchId' => 'batch-123', 'recipientCount' => 1]], 200),
     ]);
 
     $alert = Alert::factory()->forRoles(['student'])->withSms()->create();
@@ -278,7 +275,7 @@ test('sms deliveries left processing past retry_after can be resumed', function 
     ]);
 });
 
-test('philippine phone numbers are normalized for philsms', function () {
+test('philippine phone numbers are normalized for textbee', function () {
     expect(PhilippinePhoneNumber::normalize('09171234567'))->toBe('639171234567');
     expect(PhilippinePhoneNumber::normalize('+63 917 123 4567'))->toBe('639171234567');
     expect(PhilippinePhoneNumber::normalize('639171234567'))->toBe('639171234567');
@@ -286,11 +283,11 @@ test('philippine phone numbers are normalized for philsms', function () {
     expect(PhilippinePhoneNumber::normalize(null))->toBeNull();
 });
 
-test('PhilSmsService throws when philsms is not configured', function () {
-    config(['services.philsms.api_token' => null]);
+test('PhilSmsService throws when textbee is not configured', function () {
+    config(['services.textbee.api_key' => null]);
 
     $service = app(PhilSmsService::class);
 
     expect(fn () => $service->send('639171234567', 'Test message'))
-        ->toThrow(RuntimeException::class, 'PhilSMS is not configured');
+        ->toThrow(RuntimeException::class, 'Textbee is not configured');
 });

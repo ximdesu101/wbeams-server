@@ -35,10 +35,9 @@ return [
         ],
     ],
 
-    'philsms' => [
-        'api_token' => env('PHILSMS_API_TOKEN'),
-        'sender_id' => env('PHILSMS_SENDER_ID', 'PhilSMS'),
-        'endpoint' => env('PHILSMS_ENDPOINT', 'https://app.philsms.com/api/v3/sms/send'),
+    'textbee' => [
+        'api_key' => env('TEXTBEE_API_KEY'),
+        'endpoint' => env('TEXTBEE_ENDPOINT', 'https://api.textbee.dev/api/v1/gateway/send-sms'),
     ],
 
 ];

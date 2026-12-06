@@ -12,13 +12,12 @@ function phoneOtpKeyFor(int $recipientId): string
 
 beforeEach(function () {
     config([
-        'services.philsms.api_token' => 'test-api-token',
-        'services.philsms.sender_id' => 'WBEAMS',
-        'services.philsms.endpoint' => 'https://app.philsms.com/api/v3/sms/send',
+        'services.textbee.api_key' => 'test-api-key',
+        'services.textbee.endpoint' => 'https://api.textbee.dev/api/v1/gateway/send-sms',
     ]);
 
     Http::fake([
-        'app.philsms.com/*' => Http::response(['status' => 'success', 'data' => []], 200),
+        'api.textbee.dev/*' => Http::response(['data' => ['success' => true, 'smsBatchId' => 'batch-123', 'recipientCount' => 1]], 200),
     ]);
 });
 
@@ -41,9 +40,7 @@ test('recipient can request a phone verification code by sms', function () {
             $sentCode = $matches[1];
         }
 
-        return $data['recipient'] === '+639171234567'
-            && $data['sender_id'] === 'WBEAMS'
-            && $data['type'] === 'plain'
+        return $data['recipients'][0] === '+639171234567'
             && $sentCode !== null;
     });
 
@@ -139,11 +136,11 @@ test('recipient me endpoint exposes phone verification status', function () {
 
 test('sms delivery failure does not leave a usable verification code', function () {
     config([
-        'services.philsms.endpoint' => 'https://failing.philsms.test/api/v3/sms/send',
+        'services.textbee.endpoint' => 'https://failing.textbee.test/api/v1/gateway/send-sms',
     ]);
 
     Http::fake([
-        'failing.philsms.test/*' => Http::response(['status' => 'error', 'message' => 'Rejected'], 400),
+        'failing.textbee.test/*' => Http::response(['data' => ['success' => false], 'message' => 'Rejected'], 400),
     ]);
 
     $recipient = Recipient::factory()->student()->create([

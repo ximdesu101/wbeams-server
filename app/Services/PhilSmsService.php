@@ -14,71 +14,67 @@ class PhilSmsService
      */
     public function send(string $recipient, string $message): array
     {
-        $apiToken = config('services.philsms.api_token');
-        $senderId = config('services.philsms.sender_id');
-        $endpoint = config('services.philsms.endpoint');
+        $apiKey = config('services.textbee.api_key');
+        $endpoint = config('services.textbee.endpoint');
 
-        if (blank($apiToken) || blank($senderId)) {
-            throw new RuntimeException('PhilSMS is not configured. Set PHILSMS_API_TOKEN and PHILSMS_SENDER_ID.');
-        }
-        $recipient = preg_replace('/\D+/', '', (string) $recipient);
-
-        if (str_starts_with((string) $recipient, '0')) {
-            $recipient = '63'.substr((string) $recipient, 1);
+        if (blank($apiKey)) {
+            throw new RuntimeException('Textbee is not configured. Set TEXTBEE_API_KEY.');
         }
 
-        if (str_starts_with((string) $recipient, '9') && strlen((string) $recipient) === 10) {
-            $recipient = '63'.$recipient;
+        // Normalize to E.164 format with leading + sign for Textbee.
+        $digits = preg_replace('/\D+/', '', (string) $recipient);
+
+        if (str_starts_with($digits, '0') && strlen($digits) === 11) {
+            $digits = '63'.substr($digits, 1);
+        } elseif (str_starts_with($digits, '9') && strlen($digits) === 10) {
+            $digits = '63'.$digits;
         }
 
-        if (! str_starts_with((string) $recipient, '63')) {
-            throw new RuntimeException("Invalid PhilSMS recipient format: {$recipient}");
+        if (! str_starts_with($digits, '63') || strlen($digits) !== 12) {
+            throw new RuntimeException("Invalid recipient format: {$recipient}");
         }
+
+        $normalized = '+'.$digits;
 
         try {
-            $response = Http::withToken($apiToken)
+            $response = Http::withHeaders(['x-api-key' => $apiKey])
                 ->acceptJson()
                 ->asJson()
                 ->post($endpoint, [
-                    // PhilSMS expects E.164 digits without a leading plus sign.
-                    'recipient' => $recipient,
-                    'sender_id' => $senderId,
-                    'type' => 'plain',
+                    'recipients' => [$normalized],
                     'message' => $message,
                 ])
                 ->throw();
 
             $payload = $response->json();
 
-            Log::debug('PhilSMS raw response', [
+            Log::debug('Textbee raw response', [
                 'status_code' => $response->status(),
                 'payload' => $payload,
-                'body' => $response->body(),
             ]);
 
-            if (! is_array($payload) || ($payload['status'] ?? null) !== 'success') {
+            if (! is_array($payload) || ! ($payload['data']['success'] ?? false)) {
                 $errorMessage = is_array($payload)
-                    ? (string) ($payload['message'] ?? 'Unknown PhilSMS error.')
-                    : 'Unknown PhilSMS error.';
+                    ? (string) ($payload['message'] ?? 'Unknown Textbee error.')
+                    : 'Unknown Textbee error.';
 
                 throw new RuntimeException($errorMessage);
             }
 
-            Log::info('PhilSMS message sent', [
-                'recipient' => $recipient,
+            Log::info('Textbee message sent', [
+                'recipient' => $normalized,
                 'response' => $payload,
             ]);
 
             return $payload;
         } catch (RequestException $exception) {
-            Log::error('PhilSMS HTTP error', [
-                'recipient' => $recipient,
+            Log::error('Textbee HTTP error', [
+                'recipient' => $normalized ?? $recipient,
                 'status' => $exception->response?->status(),
                 'body' => $exception->response?->json() ?? $exception->response?->body(),
-                'raw' => $exception->response?->body(),
             ]);
 
-            throw new RuntimeException('Failed to send SMS via PhilSMS.', previous: $exception);
+            throw new RuntimeException('Failed to send SMS via Textbee.', previous: $exception);
         }
     }
 }
