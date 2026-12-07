@@ -134,7 +134,8 @@ class SseController extends Controller
 
                     // Recycle connections regularly to reduce long-held PHP workers.
                     // Clients should auto-reconnect; full realtime scaling may require a dedicated SSE/WS service.
-                    $maxSeconds = min(300, max(30, (int) config('sse.max_seconds', 60)));
+                    // Keep below common nginx fastcgi_read_timeout (60s) to avoid upstream timeout noise.
+                    $maxSeconds = min(300, max(30, (int) config('sse.max_seconds', 45)));
                     if ($secondsElapsed >= $maxSeconds) {
                         break;
                     }
