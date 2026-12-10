@@ -76,7 +76,7 @@ test('verification returns the matched masterlist middle name and address', func
         ->assertJsonPath('data.address.street', 'Purok 3, Maharlika Highway');
 });
 
-test('registration uses the masterlist identity and address and claims the masterlist entry', function () {
+test('registration uses the masterlist identity and address and deletes the masterlist entry', function () {
     $masterlistAddress = samplePsgcAddress();
     $masterlist = Masterlist::create([
         'id_number' => '2026-00789',
@@ -108,14 +108,20 @@ test('registration uses the masterlist identity and address and claims the maste
 
     $recipient = Recipient::where('email', $email)->firstOrFail();
 
-    $claimedMasterlist = Masterlist::where('id_number', '2026-00789')->firstOrFail();
-
     expect($recipient->middle_name)->toBe('Masterlist Middle')
         ->and($recipient->address)->toBe($masterlistAddress)
         ->and($recipient->first_name)->toBe($masterlist->first_name)
-        ->and($recipient->role)->toBe('student')
-        ->and($claimedMasterlist->claimed_at)->not->toBeNull()
-        ->and($claimedMasterlist->registered_recipient_id)->toBe($recipient->id);
+        ->and($recipient->role)->toBe('student');
+
+    $this->assertDatabaseMissing('masterlists', [
+        'id_number' => '2026-00789',
+    ]);
+
+    $this->assertDatabaseHas('user_logs', [
+        'loggable_id' => $recipient->id,
+        'loggable_type' => Recipient::class,
+        'activity' => 'Registered account',
+    ]);
 });
 
 test('recipient registration rejects contact numbers longer than 11 digits', function () {

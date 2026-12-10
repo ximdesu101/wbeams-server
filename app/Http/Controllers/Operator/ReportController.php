@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Operator;
 
 use App\Http\Controllers\Controller;
 use App\Models\Recipient\Report;
+use App\Models\Recipient\ReportActivity;
 use App\Services\UserLogService;
 use App\Support\SseNotifier;
 use Illuminate\Http\JsonResponse;
@@ -66,6 +67,7 @@ class ReportController extends Controller
                         ? trim(($operator->first_name ?? '').' '.($operator->last_name ?? ''))
                         : '',
                     'ReviewAt' => $report->status_updated_at?->format('Y-m-d H:i') ?? '',
+                    'rejection_reason' => $report->rejection_reason,
                     'has_video' => $report->video_path !== null,
                     'has_voice' => $report->voice_path !== null,
                     'video_url' => $this->mediaUrl($report->video_path),
@@ -76,10 +78,58 @@ class ReportController extends Controller
         return response()->json($reports);
     }
 
+    public function show(int $report): JsonResponse
+    {
+        $model = Report::with([
+            'recipient:id,first_name,last_name,role,email',
+            'handledByOperator:id,first_name,last_name,operator_id',
+            'activities',
+        ])->find($report);
+
+        if (! $model) {
+            return response()->json(['message' => 'Report not found.'], 404);
+        }
+
+        $operator = $model->handledByOperator;
+
+        return response()->json([
+            'data' => [
+                'id' => $model->id,
+                'EmergencyType' => $model->title ?? '',
+                'Description' => $model->details ?? $model->title ?? '',
+                'location' => $model->location ?? '',
+                'latitude' => $model->latitude,
+                'longitude' => $model->longitude,
+                'profile' => $model->profile,
+                'ReportedBy' => trim(($model->recipient->first_name ?? '').' '.($model->recipient->last_name ?? '')),
+                'DateReported' => $model->created_at?->toDateString(),
+                'status' => $model->status ?? '',
+                'AssignedOperator' => $operator
+                    ? trim(($operator->first_name ?? '').' '.($operator->last_name ?? ''))
+                    : '',
+                'ReviewAt' => $model->status_updated_at?->format('Y-m-d H:i') ?? '',
+                'rejection_reason' => $model->rejection_reason,
+                'has_video' => $model->video_path !== null,
+                'has_voice' => $model->voice_path !== null,
+                'video_url' => $this->mediaUrl($model->video_path),
+                'voice_url' => $this->mediaUrl($model->voice_path),
+                'activities' => $model->activities->map(fn (ReportActivity $activity) => [
+                    'id' => $activity->id,
+                    'action' => $activity->action,
+                    'actor_type' => $activity->actor_type,
+                    'actor_name' => $activity->actor_name,
+                    'notes' => $activity->notes,
+                    'created_at' => $activity->created_at?->format('Y-m-d H:i:s'),
+                ])->values(),
+            ],
+        ]);
+    }
+
     public function updateStatus(Request $request, int $report): JsonResponse
     {
         $validated = $request->validate([
             'status' => ['required', 'in:pending,acknowledged,rejected,resolved'],
+            'reason' => ['nullable', 'string', 'max:1000', 'required_if:status,rejected'],
         ]);
 
         $model = Report::find($report);
@@ -89,11 +139,32 @@ class ReportController extends Controller
         }
 
         $operator = $request->user();
+        $reason = isset($validated['reason']) ? trim((string) $validated['reason']) : null;
+        $reason = $reason !== '' ? $reason : null;
 
         $model->update([
             'status' => $validated['status'],
             'handled_by_operator_id' => $operator?->id,
             'status_updated_at' => now(),
+            'rejection_reason' => $validated['status'] === 'rejected' ? $reason : null,
+        ]);
+
+        $actorName = $operator
+            ? trim(($operator->first_name ?? '').' '.($operator->last_name ?? ''))
+            : 'Operator';
+
+        ReportActivity::create([
+            'report_id' => $model->id,
+            'action' => $validated['status'],
+            'actor_type' => 'operator',
+            'actor_id' => $operator?->id,
+            'actor_name' => $actorName !== '' ? $actorName : 'Operator',
+            'notes' => match ($validated['status']) {
+                'acknowledged' => 'Report acknowledged.',
+                'resolved' => 'Report resolved.',
+                'rejected' => $reason ? "Report rejected. Reason: {$reason}" : 'Report rejected.',
+                default => 'Report status updated.',
+            },
         ]);
 
         if ($operator && in_array($validated['status'], ['resolved', 'rejected'], true)) {
@@ -119,6 +190,7 @@ class ReportController extends Controller
                     ? trim(($op->first_name ?? '').' '.($op->last_name ?? ''))
                     : '',
                 'ReviewAt' => $model->status_updated_at?->format('Y-m-d H:i') ?? '',
+                'rejection_reason' => $model->rejection_reason,
             ],
         ]);
     }

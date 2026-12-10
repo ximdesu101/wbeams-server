@@ -171,6 +171,7 @@ Route::prefix('operator/alerts')->middleware(['maintenance', 'auth:operator', 's
 
 Route::prefix('operator/reports')->middleware(['maintenance', 'auth:operator', 'session.refresh'])->group(function () {
     Route::get('/', [OperatorReportController::class, 'index']);
+    Route::get('/{report}', [OperatorReportController::class, 'show']);
     Route::patch('/{report}/status', [OperatorReportController::class, 'updateStatus']);
 });
 
@@ -221,10 +222,6 @@ Route::prefix('recipient')->middleware(['maintenance', 'auth:recipient', 'sessio
     Route::get('/feedback/system', [RecipientFeedbackController::class, 'showSystemFeedback']);
     Route::post('/feedback/system', [RecipientFeedbackController::class, 'storeSystemFeedback']);
 });
-
-// Recipient-send alerts
-Route::post('/recipient/emergency-sos', [RecipientReportController::class, 'emergencySos'])
-    ->middleware(['maintenance', 'auth:recipient', 'session.refresh']);
 
 // Recipient-acknowledge alerts
 Route::get('/recipient/alerts/{alert}/acknowledge-email/{recipient}', [RecipientAlertController::class, 'acknowledgeViaEmail'])

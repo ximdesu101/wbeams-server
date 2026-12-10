@@ -218,15 +218,14 @@ class RecipientAuthController extends Controller
                 'password' => $request->password,
             ]);
 
-            $masterlist->forceFill([
-                'claimed_at' => now(),
-                'registered_recipient_id' => $recipient->id,
-            ])->save();
+            $masterlist->delete();
 
             return $recipient;
         });
 
         Cache::forget($otpKey);
+
+        UserLogService::log($recipient, 'Registered account');
 
         return response()->json([
             'message' => 'Registration successful. You may now log in.',

@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\StoreMasterlistRequest;
 use App\Http\Requests\Admin\UpdateMasterlistRequest;
 use App\Imports\MasterlistImport;
 use App\Models\Admin\Masterlist;
+use App\Support\LikeSearch;
 use App\Support\SseNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

@@ -5,11 +5,13 @@ namespace App\Models\Recipient;
 use App\Models\Operator\Operator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
- * @property \Illuminate\Support\Carbon|null $created_at
- * @property \Illuminate\Support\Carbon|null $updated_at
- * @property \Illuminate\Support\Carbon|null $status_updated_at
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property Carbon|null $status_updated_at
  */
 class Report extends Model
 {
@@ -25,6 +27,7 @@ class Report extends Model
         'status',
         'handled_by_operator_id',
         'status_updated_at',
+        'rejection_reason',
         'latitude',
         'longitude',
         'profile',
@@ -56,5 +59,13 @@ class Report extends Model
     public function handledByOperator(): BelongsTo
     {
         return $this->belongsTo(Operator::class, 'handled_by_operator_id');
+    }
+
+    /**
+     * @return HasMany<ReportActivity, $this>
+     */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(ReportActivity::class)->orderBy('created_at');
     }
 }

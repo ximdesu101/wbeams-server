@@ -4,6 +4,7 @@ namespace App\Imports;
 
 use App\Models\Admin\Masterlist;
 use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\SkipsEmptyRows;
 use Maatwebsite\Excel\Concerns\SkipsErrors;
 use Maatwebsite\Excel\Concerns\SkipsFailures;
 use Maatwebsite\Excel\Concerns\SkipsOnError;
@@ -12,24 +13,56 @@ use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithValidation;
 
-class MasterlistImport implements SkipsOnError, SkipsOnFailure, ToCollection, WithHeadingRow, WithValidation
+class MasterlistImport implements SkipsEmptyRows, SkipsOnError, SkipsOnFailure, ToCollection, WithHeadingRow, WithValidation
 {
     use SkipsErrors, SkipsFailures;
 
     public int $importedCount = 0;
 
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    public function prepareForValidation(array $data): array
+    {
+        $normalized = [];
+
+        foreach ($data as $key => $value) {
+            if (is_string($value)) {
+                $value = trim($value);
+                $normalized[$key] = $value === '' ? null : $value;
+            } else {
+                $normalized[$key] = $value;
+            }
+        }
+
+        if (isset($normalized['role']) && is_string($normalized['role'])) {
+            $normalized['role'] = strtolower($normalized['role']);
+        }
+
+        if (isset($normalized['student_year']) && is_string($normalized['student_year'])) {
+            $normalized['student_year'] = strtolower($normalized['student_year']);
+        }
+
+        return $normalized;
+    }
+
     /** @param Collection<int, array<string, mixed>> $rows */
     public function collection(Collection $rows): void
     {
         foreach ($rows as $row) {
+            $role = strtolower(trim((string) ($row['role'] ?? '')));
+
             Masterlist::create([
-                'id_number' => $row['id_number'],
-                'first_name' => $row['first_name'],
+                'id_number' => trim((string) ($row['id_number'] ?? '')),
+                'first_name' => trim((string) ($row['first_name'] ?? '')),
                 'middle_name' => $this->stringValue($row, 'middle_name'),
-                'last_name' => $row['last_name'],
-                'role' => strtolower(trim($row['role'])),
-                'student_program' => $row['student_program'] ?: null,
-                'student_year' => $row['student_year'] ? strtolower(trim($row['student_year'])) : null,
+                'last_name' => trim((string) ($row['last_name'] ?? '')),
+                'role' => $role,
+                'student_program' => $role === 'student' ? $this->stringValue($row, 'student_program') : null,
+                'student_year' => $role === 'student' && $this->stringValue($row, 'student_year')
+                    ? strtolower((string) $this->stringValue($row, 'student_year'))
+                    : null,
                 'address' => $this->addressFromRow($row),
             ]);
 
@@ -41,11 +74,11 @@ class MasterlistImport implements SkipsOnError, SkipsOnFailure, ToCollection, Wi
     public function rules(): array
     {
         return [
-            'id_number' => ['required', 'string', 'unique:masterlists,id_number'],
-            'first_name' => ['required', 'string'],
-            'last_name' => ['required', 'string'],
-            'role' => ['required', 'string', function ($attribute, $value, $fail) {
-                if (! in_array(strtolower(trim($value)), ['student', 'faculty', 'staff'])) {
+            'id_number' => ['required', 'unique:masterlists,id_number'],
+            'first_name' => ['required'],
+            'last_name' => ['required'],
+            'role' => ['required', function ($attribute, $value, $fail) {
+                if (! in_array(strtolower(trim((string) $value)), ['student', 'faculty', 'staff'])) {
                     $fail('The selected role is invalid.');
                 }
             }],
@@ -58,13 +91,13 @@ class MasterlistImport implements SkipsOnError, SkipsOnFailure, ToCollection, Wi
                 'nullable',
                 'required_if:role,student,Student,STUDENT',
                 function ($attribute, $value, $fail) {
-                    if ($value && ! in_array(strtolower(trim($value)), ['1st year', '2nd year', '3rd year', '4th year'])) {
+                    if ($value && ! in_array(strtolower(trim((string) $value)), ['1st year', '2nd year', '3rd year', '4th year'])) {
                         $fail('The selected student year is invalid.');
                     }
                 },
             ],
-            'middle_name' => ['nullable', 'string', 'max:255'],
-            'region' => ['nullable', 'string', 'max:150'],
+            'middle_name' => ['nullable', 'max:255'],
+            'region' => ['nullable', 'max:150'],
             'region_code' => ['nullable', 'string', 'regex:/^$|^\d{9}$/'],
             'province' => ['nullable', 'string', 'max:150'],
             'province_code' => ['nullable', 'string', 'regex:/^$|^\d{9}$/'],

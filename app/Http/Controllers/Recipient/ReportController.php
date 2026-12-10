@@ -3,10 +3,10 @@
 namespace App\Http\Controllers\Recipient;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Recipient\StoreEmergencySosRequest;
 use App\Http\Requests\Recipient\StoreReportRequest;
 use App\Models\Recipient\Recipient;
 use App\Models\Recipient\Report;
+use App\Models\Recipient\ReportActivity;
 use App\Services\UserLogService;
 use App\Support\SseNotifier;
 use Illuminate\Http\JsonResponse;
@@ -52,6 +52,7 @@ class ReportController extends Controller
             'longitude' => $report->longitude,
             'profile' => $report->profile,
             'details' => $report->details,
+            'rejection_reason' => $report->rejection_reason,
             'created_at' => $report->created_at,
             'has_video' => $report->video_path !== null,
             'has_voice' => $report->voice_path !== null,
@@ -123,6 +124,15 @@ class ReportController extends Controller
 
         $report->setRelation('recipient', $recipient);
 
+        ReportActivity::create([
+            'report_id' => $report->id,
+            'action' => 'submitted',
+            'actor_type' => 'recipient',
+            'actor_id' => $recipient->id,
+            'actor_name' => trim(($recipient->first_name ?? '').' '.($recipient->last_name ?? '')) ?: 'Recipient',
+            'notes' => 'Report submitted.',
+        ]);
+
         SseNotifier::touch('reports');
 
         UserLogService::log($recipient, 'Sent a report');
@@ -169,34 +179,5 @@ class ReportController extends Controller
         return response()->json([
             'message' => 'Report deleted successfully.',
         ]);
-    }
-
-    public function emergencySos(StoreEmergencySosRequest $request): JsonResponse
-    {
-        /** @var Recipient $recipient */
-        $recipient = $request->user();
-
-        $report = Report::create([
-            'recipient_id' => $recipient->id,
-            'title' => 'Emergency SOS',
-            'location' => $request->location,
-            'urgency' => 'critical',
-            'status' => 'pending',
-            'latitude' => $request->latitude,
-            'longitude' => $request->longitude,
-            'profile' => $request->profile,
-            'details' => $request->details,
-        ]);
-
-        $report->setRelation('recipient', $recipient);
-
-        SseNotifier::touch('reports');
-
-        UserLogService::log($recipient, 'Sent a report');
-
-        return response()->json([
-            'message' => 'Emergency SOS submitted successfully.',
-            'data' => $this->formatReport($report, $recipient),
-        ], 201);
     }
 }
