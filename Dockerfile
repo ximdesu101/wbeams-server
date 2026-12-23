@@ -33,7 +33,7 @@ ENV APP_ENV=production \
     LOG_LEVEL=warning
 
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
-RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pcre pdo pdo_mysql pdo_sqlite redis session tokenizer xml zip bcmath intl
+RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pcre pdo pdo_mysql pdo_sqlite session tokenizer xml zip bcmath intl
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git unzip curl ca-certificates gnupg \
@@ -67,7 +67,20 @@ ENV APP_ENV=production \
     PORT=8080
 
 COPY --from=mlocati/php-extension-installer /usr/bin/install-php-extensions /usr/local/bin/
-RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pcre pdo pdo_mysql redis session tokenizer xml zip bcmath intl pcntl opcache
+RUN install-php-extensions ctype curl dom fileinfo filter gd mbstring openssl pcre pdo pdo_mysql session tokenizer xml zip bcmath intl pcntl opcache
+
+# phpredis: build without phpser (phpser breaks on PHP 8.4 with "Cannot find php_phpser_api.h")
+RUN set -eux; \
+    pecl download redis; \
+    tar -xzf redis-*.tgz; \
+    cd redis-*; \
+    phpize; \
+    ./configure --enable-redis-phpser=no --enable-redis-igbinary=no --enable-redis-lzf=no --enable-redis-zstd=no --enable-redis-msgpack=no --enable-redis-lz4=no; \
+    make -j"$(nproc)"; \
+    make install; \
+    docker-php-ext-enable redis; \
+    cd ..; \
+    rm -rf redis-* redis-*.tgz
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates nginx gettext-base \
