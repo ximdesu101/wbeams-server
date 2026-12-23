@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AccessRequestController;
 use App\Http\Controllers\Admin\AlertController;
 use App\Http\Controllers\Admin\AlertTypeController;
 use App\Http\Controllers\Admin\AnalyticsController;
+use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\EmergencyCategoryController;
 use App\Http\Controllers\Admin\FeedbackController as AdminFeedbackController;
 use App\Http\Controllers\Admin\MasterlistController;
@@ -46,6 +47,7 @@ Route::prefix('admin')->group(function () {
     Route::get('/sse', [SseController::class, 'adminStream'])->middleware('auth:admin');
     // Admin-facing alerts & reports (list views for admin UI)
     Route::middleware(['auth:admin', 'session.refresh'])->group(function () {
+        Route::get('/dashboard/summary', [DashboardController::class, 'summary']);
         Route::get('/alerts', [AlertController::class, 'index']);
         Route::get('/alerts/stats', [AlertController::class, 'stats']);
         Route::get('/alerts/dispatch-stats', [AlertController::class, 'dispatchStats']);
