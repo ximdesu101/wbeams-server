@@ -53,6 +53,7 @@ RUN mkdir -p bootstrap/cache storage/framework/cache/data storage/framework/sess
     && php -r '$p=".env"; $e=file_get_contents($p); foreach(["DB_CONNECTION"=>"sqlite","DB_DATABASE"=>":memory:","SESSION_DRIVER"=>"array","CACHE_STORE"=>"array","QUEUE_CONNECTION"=>"sync","BROADCAST_CONNECTION"=>"log","MAIL_MAILER"=>"log"] as $k=>$v){ $e=preg_replace("/^".preg_quote($k,"/")."=.*/m", $k."=".$v, $e, -1, $c); if(!$c){ $e.=PHP_EOL.$k."=".$v; } } file_put_contents($p,$e);' \
     && php artisan key:generate --force --ansi \
     && php -d display_errors=1 artisan package:discover --ansi \
+    && php artisan view:cache --ansi \
     && npm run build \
     && rm -f .env
 
@@ -85,11 +86,13 @@ RUN set -eux; \
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates nginx gettext-base \
     && rm -rf /var/lib/apt/lists/* \
-    && printf '[www]\nclear_env = no\npm = dynamic\npm.max_children = 20\npm.start_servers = 5\npm.min_spare_servers = 3\npm.max_spare_servers = 10\npm.max_requests = 500\n' > /usr/local/etc/php-fpm.d/zz-env.conf
+    && printf '[www]\nclear_env = no\npm = dynamic\npm.max_children = 20\npm.start_servers = 5\npm.min_spare_servers = 3\npm.max_spare_servers = 10\npm.max_requests = 500\n' > /usr/local/etc/php-fpm.d/zz-env.conf \
+    && printf 'opcache.enable=1\nopcache.memory_consumption=128\nopcache.interned_strings_buffer=16\nopcache.max_accelerated_files=20000\nopcache.validate_timestamps=0\n' > /usr/local/etc/php/conf.d/zz-opcache.ini
 
 COPY --from=vendor /app/vendor ./vendor
 COPY --from=assets /app/public/build ./public/build
 COPY . .
+COPY --from=assets /app/storage/framework/views ./storage/framework/views
 
 COPY docker/nginx.conf /etc/nginx/nginx.conf.template
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh

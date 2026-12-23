@@ -8,6 +8,7 @@ use App\Models\Operator\AlertRecipientRead;
 use App\Models\Recipient\OperatorFeedback;
 use App\Models\Recipient\SystemFeedback;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 
 class LandingStatsController extends Controller
 {
@@ -16,12 +17,16 @@ class LandingStatsController extends Controller
      */
     public function index(): JsonResponse
     {
-        return response()->json([
-            'data' => [
+        $data = Cache::remember('public:landing-stats:v1', 60, function () {
+            return [
                 'alert_types' => AlertType::where('is_active', true)->count(),
                 'avg_dispatch_seconds' => $this->averageDispatchSeconds(),
                 'delivery_rate' => $this->deliveryRate(),
-            ],
+            ];
+        });
+
+        return response()->json([
+            'data' => $data,
         ]);
     }
 
@@ -30,27 +35,31 @@ class LandingStatsController extends Controller
      */
     public function testimonials(): JsonResponse
     {
-        $testimonials = collect();
+        $data = Cache::remember('public:testimonials:v1', 120, function () {
+            $testimonials = collect();
 
-        foreach ([OperatorFeedback::class, SystemFeedback::class] as $model) {
-            $testimonials = $testimonials->merge(
-                $model::query()
-                    ->where('is_featured', true)
-                    ->whereBetween('rating', [1, 5])
-                    ->whereNotNull('comment')
-                    ->where('comment', '!=', '')
-                    ->with('recipient:id,role')
-                    ->get()
-                    ->map(fn (OperatorFeedback|SystemFeedback $feedback) => $this->formatTestimonial($feedback))
-            );
-        }
+            foreach ([OperatorFeedback::class, SystemFeedback::class] as $model) {
+                $testimonials = $testimonials->merge(
+                    $model::query()
+                        ->where('is_featured', true)
+                        ->whereBetween('rating', [1, 5])
+                        ->whereNotNull('comment')
+                        ->where('comment', '!=', '')
+                        ->with('recipient:id,role')
+                        ->get()
+                        ->map(fn (OperatorFeedback|SystemFeedback $feedback) => $this->formatTestimonial($feedback))
+                );
+            }
 
-        return response()->json([
-            'data' => $testimonials
+            return $testimonials
                 ->sortByDesc('submittedAt')
                 ->values()
                 ->take(6)
-                ->all(),
+                ->all();
+        });
+
+        return response()->json([
+            'data' => $data,
         ]);
     }
 

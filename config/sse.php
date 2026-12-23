@@ -12,7 +12,7 @@ return [
     | auto-reconnect. For high concurrency, use a dedicated realtime service.
     |
     */
-    'max_seconds' => (int) env('SSE_MAX_SECONDS', 45),
+    'max_seconds' => (int) env('SSE_MAX_SECONDS', 30),
 
     /*
     |--------------------------------------------------------------------------

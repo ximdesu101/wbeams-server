@@ -25,11 +25,11 @@ class ReportController extends Controller
             return null;
         }
 
-        $disk = Storage::disk('local')->exists($path) ? 'local' : 'public';
-
+        // MediaController::show() falls back to the public disk for legacy files,
+        // so skip per-row filesystem exists() checks here.
         return URL::temporarySignedRoute('media.show', now()->addMinutes(60), [
             'path' => $path,
-            'disk' => $disk,
+            'disk' => 'local',
         ]);
     }
 

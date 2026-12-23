@@ -26,6 +26,8 @@ class SystemSettingsService
 
     private const CACHE_KEY = 'system_settings.values';
 
+    private const MEMORY_KEY = 'system_settings.memoized';
+
     /** @var array<string, string> */
     private const DEFAULTS = [
         self::SITE_NAME => 'Wbeams-SJC',
@@ -134,21 +136,43 @@ class SystemSettingsService
         });
 
         Cache::forget(self::CACHE_KEY);
+        self::flushMemoryCache();
 
         return self::all();
     }
 
     /**
+     * Clear the per-request in-memory cache (useful in tests or long-lived workers).
+     */
+    public static function flushMemoryCache(): void
+    {
+        if (app()->bound(self::MEMORY_KEY)) {
+            app()->forgetInstance(self::MEMORY_KEY);
+        }
+    }
+
+    /**
      * Cached key/value pairs with a safe fallback before the table is migrated.
+     * Scoped to the current application container so state never leaks across
+     * requests (Octane/FPM) or test cases.
      *
      * @return array<string, string>
      */
     private static function storedValues(): array
     {
+        $app = app();
+        if ($app->bound(self::MEMORY_KEY)) {
+            /** @var array<string, string> */
+            return $app->make(self::MEMORY_KEY);
+        }
+
         try {
-            return Cache::remember(self::CACHE_KEY, now()->addMinutes(5), function () {
+            $values = Cache::remember(self::CACHE_KEY, now()->addMinutes(5), function () {
                 return SystemSetting::query()->pluck('value', 'key')->all();
             });
+            $app->instance(self::MEMORY_KEY, $values);
+
+            return $values;
         } catch (QueryException) {
             // The table may not exist yet; callers fall back to defaults.
             return [];

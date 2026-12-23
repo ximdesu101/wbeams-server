@@ -9,7 +9,6 @@ use App\Services\UserLogService;
 use App\Support\SseNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 
 class ReportController extends Controller
@@ -20,11 +19,11 @@ class ReportController extends Controller
             return null;
         }
 
-        $disk = Storage::disk('local')->exists($path) ? 'local' : 'public';
-
+        // MediaController::show() falls back to the public disk for legacy files,
+        // so skip per-row filesystem exists() checks here.
         return URL::temporarySignedRoute('media.show', now()->addMinutes(60), [
             'path' => $path,
-            'disk' => $disk,
+            'disk' => 'local',
         ]);
     }
 

@@ -63,7 +63,6 @@ class SseController extends Controller
         }
 
         return response()->stream(function () use ($channels, $tokenId) {
-            ignore_user_abort(true);
             set_time_limit(0);
 
             @ini_set('max_execution_time', '0');
@@ -79,6 +78,14 @@ class SseController extends Controller
 
             $lastSeen = array_fill_keys($channels, null);
             $secondsElapsed = 0;
+            $pollIntervalSeconds = 2;
+            $heartbeatIntervalSeconds = 5;
+            $tokenCheckIntervalSeconds = 30;
+            $nextHeartbeatAt = 0;
+            $nextTokenCheckAt = $tokenCheckIntervalSeconds;
+            // Recycle connections regularly to reduce long-held PHP workers.
+            // Keep below nginx fastcgi_read_timeout (65s) to avoid upstream timeout noise.
+            $maxSeconds = min(60, max(15, (int) config('sse.max_seconds', 30)));
 
             echo "retry: 5000\n\n";
             if (ob_get_level() > 0) {
@@ -92,8 +99,11 @@ class SseController extends Controller
                         break;
                     }
 
+                    $timestamps = SseNotifier::lastUpdatedMany($channels);
+                    $emitted = false;
+
                     foreach ($channels as $channel) {
-                        $updatedAt = SseNotifier::lastUpdated($channel);
+                        $updatedAt = $timestamps[$channel] ?? null;
 
                         if ($updatedAt !== null && $updatedAt !== $lastSeen[$channel]) {
                             $lastSeen[$channel] = $updatedAt;
@@ -103,18 +113,11 @@ class SseController extends Controller
                                 'channel' => $channel,
                                 'updated_at' => $updatedAt,
                             ])."\n\n";
-
-                            if (ob_get_level() > 0) {
-                                @ob_flush();
-                            }
-
-                            flush();
+                            $emitted = true;
                         }
                     }
 
-                    if ($secondsElapsed % 15 === 0) {
-                        echo ": heartbeat\n\n";
-
+                    if ($emitted) {
                         if (ob_get_level() > 0) {
                             @ob_flush();
                         }
@@ -122,20 +125,28 @@ class SseController extends Controller
                         flush();
                     }
 
-                    if ($tokenId !== null && $secondsElapsed % 30 === 0) {
+                    if ($secondsElapsed >= $nextHeartbeatAt) {
+                        echo ": heartbeat\n\n";
+
+                        if (ob_get_level() > 0) {
+                            @ob_flush();
+                        }
+
+                        flush();
+                        $nextHeartbeatAt = $secondsElapsed + $heartbeatIntervalSeconds;
+                    }
+
+                    if ($tokenId !== null && $secondsElapsed >= $nextTokenCheckAt) {
                         $token = PersonalAccessToken::query()->find($tokenId);
                         if (! $token || ($token->expires_at !== null && $token->expires_at->isPast())) {
                             break;
                         }
+                        $nextTokenCheckAt = $secondsElapsed + $tokenCheckIntervalSeconds;
                     }
 
-                    sleep(1);
-                    $secondsElapsed++;
+                    sleep($pollIntervalSeconds);
+                    $secondsElapsed += $pollIntervalSeconds;
 
-                    // Recycle connections regularly to reduce long-held PHP workers.
-                    // Clients should auto-reconnect; full realtime scaling may require a dedicated SSE/WS service.
-                    // Keep below common nginx fastcgi_read_timeout (60s) to avoid upstream timeout noise.
-                    $maxSeconds = min(300, max(30, (int) config('sse.max_seconds', 45)));
                     if ($secondsElapsed >= $maxSeconds) {
                         break;
                     }

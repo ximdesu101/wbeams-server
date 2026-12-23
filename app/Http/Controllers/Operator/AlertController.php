@@ -7,6 +7,7 @@ use App\Http\Requests\Operator\StoreAlertRequest;
 use App\Jobs\DispatchAlertNotifications;
 use App\Models\Operator\Alert;
 use App\Services\UserLogService;
+use App\Support\LikeSearch;
 use App\Support\SseNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;

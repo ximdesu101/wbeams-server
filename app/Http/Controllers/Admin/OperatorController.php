@@ -2,18 +2,19 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\OperatorStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreOperatorRequest;
 use App\Models\Operator\Alert;
 use App\Models\Operator\AlertRecipientRead;
 use App\Models\Operator\Operator;
-use App\Enums\OperatorStatus;
 use App\Models\Recipient\Report;
 use App\Services\OperatorInvitationService;
 use App\Support\SseNotifier;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -21,23 +22,26 @@ class OperatorController extends Controller
 {
     public function __construct(
         protected OperatorInvitationService $invitationService
-    ) {
-    }
+    ) {}
 
     // ============================================================
     // 1. READ / LIST - Display all operators with filters and status counts
     // ============================================================
     public function index(Request $request): JsonResponse
     {
-        $expiredCount = Operator::where('status', OperatorStatus::Inactive)
-            ->whereNotNull('activation_token_expires_at')
-            ->where('activation_token_expires_at', '<', now())
-            ->update([
-                'status' => OperatorStatus::Expired,
-                'expired_at' => now(),
-            ]);
-        if ($expiredCount > 0) {
-            SseNotifier::touch('operators');
+        // Throttle lazy expiration updates on GET to avoid writing on every page load;
+        // the scheduled ExpireOperatorTokens command handles regular cleanup.
+        if (Cache::add('operators:expire-check', 1, 300)) {
+            $expiredCount = Operator::where('status', OperatorStatus::Inactive)
+                ->whereNotNull('activation_token_expires_at')
+                ->where('activation_token_expires_at', '<', now())
+                ->update([
+                    'status' => OperatorStatus::Expired,
+                    'expired_at' => now(),
+                ]);
+            if ($expiredCount > 0) {
+                SseNotifier::touch('operators');
+            }
         }
         $query = Operator::query();
 
@@ -68,6 +72,7 @@ class OperatorController extends Controller
                     $counts = Operator::selectRaw('status, COUNT(*) as count')
                         ->groupBy('status')
                         ->pluck('count', 'status');
+
                     return [
                         'active' => (int) ($counts[OperatorStatus::Active->value] ?? $counts['active'] ?? 0),
                         'inactive' => (int) ($counts[OperatorStatus::Inactive->value] ?? $counts['inactive'] ?? 0),
@@ -104,7 +109,7 @@ class OperatorController extends Controller
         $operator = DB::transaction(function () use ($request, $plainToken) {
             $latestOperator = Operator::latest('id')->lockForUpdate()->first();
             $nextId = $latestOperator ? intval(substr($latestOperator->operator_id, 4)) + 1 : 1;
-            $operatorId = 'OPR-' . str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
+            $operatorId = 'OPR-'.str_pad((string) $nextId, 4, '0', STR_PAD_LEFT);
 
             return Operator::create([
                 'operator_id' => $operatorId,
@@ -157,12 +162,12 @@ class OperatorController extends Controller
 
     public function activity(Operator $operator): JsonResponse
     {
-        $months = collect(range(1, 12))->mapWithKeys(fn($month) => [
+        $months = collect(range(1, 12))->mapWithKeys(fn ($month) => [
             str_pad((string) $month, 2, '0', STR_PAD_LEFT) => [
                 'month' => Carbon::createFromDate(now()->year, $month, 1)->format('F'),
                 'alertsSent' => 0,
                 'alertsAcknowledged' => 0,
-            ]
+            ],
         ])->toArray();
 
         $alertsSent = Alert::where('operator_id', $operator->id)
@@ -178,7 +183,7 @@ class OperatorController extends Controller
             }
         }
 
-        $acknowledged = AlertRecipientRead::whereHas('alert', fn($query) => $query->where('operator_id', $operator->id))
+        $acknowledged = AlertRecipientRead::whereHas('alert', fn ($query) => $query->where('operator_id', $operator->id))
             ->whereYear('read_at', now()->year)
             ->selectRaw('MONTH(read_at) as month, COUNT(*) as total')
             ->groupByRaw('MONTH(read_at)')
@@ -237,7 +242,7 @@ class OperatorController extends Controller
 
         foreach ($reports as $report) {
             $day = Carbon::parse($report->status_updated_at)->toDateString();
-            if (!isset($days[$day])) {
+            if (! isset($days[$day])) {
                 continue;
             }
 
@@ -329,6 +334,7 @@ class OperatorController extends Controller
     {
         return Str::random(64);
     }
+
     /**
      * @return array<string, mixed>
      */

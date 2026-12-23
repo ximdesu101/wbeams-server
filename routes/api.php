@@ -67,6 +67,7 @@ Route::prefix('admin')->group(function () {
 
         // Analytics
         Route::prefix('analytics')->group(function () {
+            Route::get('/alerts-summary', [AnalyticsController::class, 'alertsSummary']);
             Route::get('/alert-channel', [AnalyticsController::class, 'alertChannel']);
             Route::get('/acknowledge-via', [AnalyticsController::class, 'acknowledgeVia']);
             Route::get('/email-metrics', [AnalyticsController::class, 'emailMetrics']);

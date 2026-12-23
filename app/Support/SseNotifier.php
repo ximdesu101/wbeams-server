@@ -59,6 +59,26 @@ class SseNotifier
         return self::cache()->get("sse:{$channel}:updated_at");
     }
 
+    /**
+     * Fetch timestamps for multiple channels in a single cache round-trip.
+     *
+     * @param  list<string>  $channels
+     * @return array<string, string|null>
+     */
+    public static function lastUpdatedMany(array $channels): array
+    {
+        $keys = array_map(fn (string $channel) => "sse:{$channel}:updated_at", $channels);
+        $values = self::cache()->many($keys);
+
+        $result = [];
+        foreach ($channels as $channel) {
+            $value = $values["sse:{$channel}:updated_at"] ?? null;
+            $result[$channel] = is_string($value) ? $value : null;
+        }
+
+        return $result;
+    }
+
     private static function cache(): Repository
     {
         $store = config('sse.cache_store');
